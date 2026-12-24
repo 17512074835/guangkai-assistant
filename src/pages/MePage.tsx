@@ -341,6 +341,15 @@ export function MePage({
 
       <div className="section-title">每日打卡与奖励</div>
       <div className="list">
+        <button className="list-row" onClick={() => go('adventure', 'home')}>
+          <span className="icon-badge purple"><Sparkles size={18} /></span>
+          <div className="grow">
+            <div className="title">学习冒险乐园</div>
+            <div className="sub">宠物 · 每日宝箱 · 每日挑战 · 知识地图 · 勋章收藏册 · 装扮 · AI 伙伴 · 年度报告</div>
+          </div>
+        </button>
+      </div>
+      <div className="list">
         <button className="list-row" onClick={() => go('rewards')}>
           <span className="icon-badge orange"><Sparkles size={18} /></span>
           <div className="grow">

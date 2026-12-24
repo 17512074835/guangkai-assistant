@@ -142,8 +142,8 @@ export function WelcomePage({ onDone }: { onDone: () => void }) {
         <p className="welcome-hello">欢迎回来，今天也一起把题刷明白。</p>
 
         <div className="welcome-stats">
-          <div><b>{courses || 9}</b><span>门课程</span></div>
-          <div><b>{questions || 2565}</b><span>道题目</span></div>
+          <div><b>{courses || 10}</b><span>门课程</span></div>
+          <div><b>{questions || 3164}</b><span>道题目</span></div>
           <div><b>离线</b><span>可用</span></div>
         </div>
 

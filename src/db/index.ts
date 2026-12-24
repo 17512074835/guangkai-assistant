@@ -28,6 +28,8 @@ export class GuangKaiDB extends Dexie {
   userFeedback!: Table<UserFeedback, string>
   lookups!: Table<LookupRecord, string>
   qualityMeta!: Table<{ key: string; value: unknown }, string>
+  /** v7 应用数据：个人资料、收藏、最近访问、消息中心（key-value） */
+  appMeta!: Table<{ key: string; value: unknown }, string>
   meta!: Table<{ key: string; value: unknown }, string>
 
   constructor(name = 'guangkai-assistant') {
@@ -118,6 +120,7 @@ export class GuangKaiDB extends Dexie {
       userFeedback: '&id, questionId, courseId, status, submittedAt',
       lookups: '&id, questionId, courseId, at',
       qualityMeta: '&key',
+      appMeta: '&key',
       meta: '&key',
     })
   }
@@ -827,7 +830,7 @@ export async function pruneOrphans(): Promise<void> {
 
 export interface BackupFile {
   format: 'guangkai-assistant-backup'
-  version: 1 | 2 | 3 | 4 | 5 | 6
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7
   exportedAt: number
   courses: Course[]
   questions: Question[]
@@ -851,10 +854,12 @@ export interface BackupFile {
   userFeedback?: UserFeedback[]
   lookups?: LookupRecord[]
   qualityMeta?: { key: string; value: unknown }[]
+  /** v7 应用数据：个人资料/收藏/最近访问/消息中心 */
+  appMeta?: { key: string; value: unknown }[]
 }
 
 export async function exportAll(): Promise<BackupFile> {
-  const [courses, questions, wrongQuestions, answerHistory, rounds, exams, verifications, platformAnswers, rewardDays, rewardLedger, rewardAchievements, pets, chests, challenges, mapProgress, adventureMeta, questionEdits, userFeedback, lookups, qualityMeta] = await Promise.all([
+  const [courses, questions, wrongQuestions, answerHistory, rounds, exams, verifications, platformAnswers, rewardDays, rewardLedger, rewardAchievements, pets, chests, challenges, mapProgress, adventureMeta, questionEdits, userFeedback, lookups, qualityMeta, appMeta] = await Promise.all([
     db.courses.toArray(),
     db.questions.toArray(),
     db.wrongQuestions.toArray(),
@@ -875,10 +880,11 @@ export async function exportAll(): Promise<BackupFile> {
     db.userFeedback.toArray(),
     db.lookups.toArray(),
     db.qualityMeta.toArray(),
+    db.appMeta.toArray(),
   ])
   return {
     format: 'guangkai-assistant-backup',
-    version: 6,
+    version: 7,
     exportedAt: Date.now(),
     courses,
     questions,
@@ -900,6 +906,7 @@ export async function exportAll(): Promise<BackupFile> {
     userFeedback,
     lookups,
     qualityMeta,
+    appMeta,
   }
 }
 
@@ -928,7 +935,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 export function validateBackup(raw: unknown): BackupFile {
   if (!isObj(raw)) throw new InvalidBackupError('文件内容不是对象')
   if (raw.format !== 'guangkai-assistant-backup') throw new InvalidBackupError('不是本应用的备份文件（format 不匹配）')
-  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3 && raw.version !== 4 && raw.version !== 5 && raw.version !== 6) throw new InvalidBackupError('不支持的备份版本')
+  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3 && raw.version !== 4 && raw.version !== 5 && raw.version !== 6 && raw.version !== 7) throw new InvalidBackupError('不支持的备份版本')
   const arr = (key: string, optional = false): unknown[] => {
     const v = raw[key]
     if (v === undefined && optional) return []
@@ -955,6 +962,7 @@ export function validateBackup(raw: unknown): BackupFile {
   const userFeedback = arr('userFeedback', true)
   const lookups = arr('lookups', true)
   const qualityMeta = arr('qualityMeta', true)
+  const appMeta = arr('appMeta', true)
   const courseIds = new Set<string>()
   courses.forEach((c, i) => {
     if (!isObj(c) || !isStr(c.id) || !isStr(c.name) || !c.name.trim() || !isStr(c.description) || !isNum(c.createdAt) || !isNum(c.updatedAt)) {
@@ -1011,6 +1019,10 @@ export function validateBackup(raw: unknown): BackupFile {
   })
   qualityMeta.forEach((m, i) => {
     if (!isObj(m) || !isStr(m.key)) throw new InvalidBackupError(`第 ${i + 1} 条质量元数据不合法`)
+  })
+
+  appMeta.forEach((m, i) => {
+    if (!isObj(m) || !isStr(m.key)) throw new InvalidBackupError(`第 ${i + 1} 条应用元数据不合法`)
   })
 
   const qIds = new Set<string>()
@@ -1139,6 +1151,7 @@ export interface ImportResult {
   addedUserFeedback?: number
   addedLookups?: number
   addedQualityMeta?: number
+  addedAppMeta?: number
 }
 
 /**
@@ -1159,7 +1172,7 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
 
   const result: ImportResult = { addedCourses: 0, skippedCourses: 0, addedQuestions: 0, skippedQuestions: 0, addedWrongQuestions: 0, addedRounds: 0, addedAnswerHistory: 0, addedExams: 0, addedVerifications: 0, addedPlatformAnswers: 0, addedRewardDays: 0, addedRewardLedger: 0, addedRewardAchievements: 0 }
 
-  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.pets, db.chests, db.challenges, db.mapProgress, db.adventureMeta, db.questionEdits, db.userFeedback, db.lookups, db.qualityMeta, db.meta]
+  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.pets, db.chests, db.challenges, db.mapProgress, db.adventureMeta, db.questionEdits, db.userFeedback, db.lookups, db.qualityMeta, db.appMeta, db.meta]
   await (db.transaction as any)('rw', ALL_TABLES, async () => {
     const existingCourses = await db.courses.toArray()
     const existingIds = new Set(existingCourses.map((c) => c.id))
@@ -1299,6 +1312,7 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
     for (const f of backup.userFeedback ?? []) { if (await db.userFeedback.get(f.id)) continue; await db.userFeedback.add(f); result.addedUserFeedback = (result.addedUserFeedback ?? 0) + 1 }
     for (const l of backup.lookups ?? []) { if (await db.lookups.get(l.id)) continue; await db.lookups.add(l); result.addedLookups = (result.addedLookups ?? 0) + 1 }
     for (const m of backup.qualityMeta ?? []) { if (await db.qualityMeta.get(m.key)) continue; await db.qualityMeta.add(m); result.addedQualityMeta = (result.addedQualityMeta ?? 0) + 1 }
+    for (const m of backup.appMeta ?? []) { if (await db.appMeta.get(m.key)) continue; await db.appMeta.add(m); result.addedAppMeta = (result.addedAppMeta ?? 0) + 1 }
   })
 
   return result
@@ -1306,7 +1320,7 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
 
 /** 清空全部本地数据（仅用于「我的」页人工确认重置） */
 export async function clearAllData(): Promise<void> {
-  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.pets, db.chests, db.challenges, db.mapProgress, db.adventureMeta, db.questionEdits, db.userFeedback, db.lookups, db.qualityMeta, db.meta]
+  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.pets, db.chests, db.challenges, db.mapProgress, db.adventureMeta, db.questionEdits, db.userFeedback, db.lookups, db.qualityMeta, db.appMeta, db.meta]
   await (db.transaction as any)('rw', ALL_TABLES, async () => {
     await db.questions.clear()
     await db.wrongQuestions.clear()
@@ -1327,6 +1341,7 @@ export async function clearAllData(): Promise<void> {
     await db.userFeedback.clear()
     await db.lookups.clear()
     await db.qualityMeta.clear()
+    await db.appMeta.clear()
     await db.meta.clear()
     await db.courses.clear()
   })

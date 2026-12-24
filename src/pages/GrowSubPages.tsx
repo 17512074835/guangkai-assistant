@@ -6,6 +6,7 @@ import { db } from '../db'
 import { back, navigate } from '../lib/router'
 import { loadStats } from '../lib/insights'
 import { toggleFavorite, isFavorite } from '../db/appdata'
+import { PetFigure } from '../components/PetArt'
 
 function SubTop({ title, desc, right }: { title: string; desc?: string; right?: React.ReactNode }) {
   return (
@@ -195,7 +196,7 @@ export function AchievementsPage({ go }: { go: (t: any, arg?: any) => void }) {
           <div className="reward-progress-text">{summary.level.nextName ? `距离「${summary.level.nextName}」还差 ${summary.level.toNext} 积分` : '已达到最高等级'}</div>
         </div>
       )}
-      {pet && <div className="card" style={{ marginTop: 10 }}><div className="stat-block-title">宠物成长</div><div className="permission-hint">{pet.emoji} {pet.pet.name} · {pet.stage.name}阶段 · 经验 {pet.pet.exp}{pet.stage.next ? `/${pet.stage.next.minExp}` : ''}</div></div>}
+      {pet && <div className="card" style={{ marginTop: 10 }}><div className="stat-block-title">宠物成长</div><div className="permission-hint" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><PetFigure artSpecies={pet.artSpecies} species={pet.pet.species} stage={pet.stage.stage} skin={pet.pet.skin} customArt={pet.customArt} size={44} /> <span>{pet.pet.name} · {pet.stage.name}阶段 · 经验 {pet.pet.exp}{pet.stage.next ? `/${pet.stage.next.minExp}` : ''}</span></div></div>}
       <div className="list" style={{ marginTop: 10 }}>
         <button className="list-row" onClick={() => navigate('me/rewards')}><span className="icon-badge orange"><CoinsIcon /></span><div className="grow"><div className="title">积分明细 · 等级 · 成就勋章 · 签到日历</div><div className="sub">我的奖励页</div></div><span className="chevron">›</span></button>
         <button className="list-row" onClick={() => navigate('adventure/medals')}><span className="icon-badge purple"><Medal size={16} /></span><div className="grow"><div className="title">勋章收藏册</div><div className="sub">已获得 / 未解锁 / 隐藏成就</div></div><span className="chevron">›</span></button>

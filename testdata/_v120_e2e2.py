@@ -21,7 +21,7 @@ def enter_local(pg, fresh=True):
         pg.locator("button", has_text="先直接体验").click()
         pg.wait_for_timeout(1500)
     for _ in range(30):
-        if "2565" in pg.locator("body").inner_text(): break
+        if "3164" in pg.locator("body").inner_text(): break
         pg.wait_for_timeout(500)
 
 with sync_playwright() as p:
@@ -150,7 +150,7 @@ with sync_playwright() as p:
     path = os.path.join(r"D:\期末练习", "_v120_backup.json")
     dl.value.save_as(path)
     data = json.load(open(path, encoding="utf-8"))
-    step("导出 v7 备份含 9 门/2565 题 + appMeta（资料/最近访问/收藏/消息/常用功能）", data.get("version") == 7 and len(data.get("courses", [])) == 9 and len(data.get("questions", [])) == 2565 and len(data.get("appMeta", [])) >= 2, f"v={data.get('version')} courses={len(data.get('courses', []))} q={len(data.get('questions', []))} appMeta={[m['key'] for m in data.get('appMeta', [])][:6]}")
+    step("导出 v7 备份含 9 门/2565 题 + appMeta（资料/最近访问/收藏/消息/常用功能）", data.get("version") == 7 and len(data.get("courses", [])) == 10 and len(data.get("questions", [])) == 3164 and len(data.get("appMeta", [])) >= 2, f"v={data.get('version')} courses={len(data.get('courses', []))} q={len(data.get('questions', []))} appMeta={[m['key'] for m in data.get('appMeta', [])][:6]}")
     # 清空 → 导入 → 资料与设置仍在
     pg.get_by_role("button", name="清空全部本地数据").click(); pg.wait_for_timeout(500)
     pg.locator(".sheet button", has_text="确认清空").click(); pg.wait_for_timeout(1200)
@@ -163,7 +163,7 @@ with sync_playwright() as p:
     step("导入 v7 备份成功", "导入完成" in msg, msg[:100])
     # 导入后题数与资料校验
     pg.locator("nav.tabbar button", has_text="首页").click(); pg.wait_for_timeout(1500)
-    step("导入后题库恢复 2565 题（首页统计）", "2565" in pg.locator("body").inner_text() and "今日学习目标" in pg.locator("body").inner_text())
+    step("导入后题库恢复 3164 题（首页统计）", "3164" in pg.locator("body").inner_text() and "今日学习目标" in pg.locator("body").inner_text())
     go_me(); pg.wait_for_timeout(800)
     # 备份里只存 profile 在 appMeta（含昵称），页面读取的是导入后的 profile —— 在个人中心查看昵称
     pg.locator(".me-group-list .list-row").first.click(); pg.wait_for_timeout(900)

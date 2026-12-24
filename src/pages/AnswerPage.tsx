@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { CheckCircle2, XCircle, ChevronLeft, ChevronRight, RotateCcw, Flag, ListChecks, AlertTriangle, Play } from 'lucide-react'
 import { db, startRound, submitAnswer, finishRound, ROUND_SIZE, type JudgeResult } from '../db'
 import { QUESTION_TYPE_LABELS, type Question, type Round } from '../db/types'
+import { explainQuestion } from '../lib/ai'
 
 interface Props {
   initialCourseId?: string | null
@@ -186,7 +187,38 @@ function RoundView({
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<JudgeResult | null>(null)
   const [error, setError] = useState('')
+  const [aiText, setAiText] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
   const startedAt = useRef(round.startedAt)
+
+  useEffect(() => {
+    setAiText('')
+    setAiError('')
+    setAiLoading(false)
+  }, [qid])
+
+  const askAi = async () => {
+    if (aiLoading) return
+    setAiError('')
+    setAiLoading(true)
+    try {
+      const text = await explainQuestion({
+        content: q.content,
+        type: QUESTION_TYPE_LABELS[q.type],
+        options: q.options ?? [],
+        correctAnswer: q.correctAnswer,
+        explanation: q.explanation,
+        userAnswer: selected.join(''),
+        isCorrect: result === null ? null : result === 'correct',
+      })
+      setAiText(text)
+    } catch (e) {
+      setAiError(e instanceof Error ? e.message : 'AI 请求失败')
+    } finally {
+      setAiLoading(false)
+    }
+  }
 
   const histMap = useMemo(() => {
     const m = new Map<string, (typeof answered)[number]>()
@@ -341,6 +373,21 @@ function RoundView({
               <div className="result-exp">
                 <span className="result-exp-label">解析</span>
                 {q.explanation}
+              </div>
+            )}
+          </div>
+        )}
+
+        {result !== null && (
+          <div className="ai-block">
+            <button className="btn btn-secondary btn-block" onClick={askAi} disabled={aiLoading}>
+              {aiLoading ? 'AI 正在思考…' : aiText ? '重新让 AI 讲解' : '让 AI 讲解这道题'}
+            </button>
+            {aiError && <div className="form-error" style={{ marginTop: 8 }} role="alert">{aiError}</div>}
+            {aiText && (
+              <div className="ai-answer" role="status">
+                <span className="ai-badge">AI 讲解</span>
+                <div className="ai-answer-text">{aiText}</div>
               </div>
             )}
           </div>

@@ -134,11 +134,15 @@ export function AdventureHome({ go }: { go: (tab: any, arg?: any) => void }) {
         <div className="card adv-tile">
           <div className="adv-tile-title"><Gift size={16} /> 每日宝箱</div>
           {chest?.claimed ? (
-            <div className="adv-tile-body adv-done"><CheckCircle2 size={30} /><div>今日已开箱</div><div className="adv-tile-sub">{chest.record?.reward.name}</div></div>
+            <div className="adv-tile-body adv-done">
+              <span className="adv-chest-svg opened">🎁</span>
+              <div>今日已开箱</div><div className="adv-tile-sub">{chest.record?.reward.name}</div>
+            </div>
           ) : (
             <>
               <div className="adv-tile-body">
-                <Gift size={30} />
+                <span className={`adv-chest-svg ${chest?.available ? 'ready' : ''}`}>🎁</span>
+                {chest?.available && <span className="adv-chest-glow" />}
                 <div>{chest?.available ? '宝箱可以开了！' : '完成今日任务解锁'}</div>
                 <div className="adv-tile-sub">今日有效答题 {chest?.progressAnswers ?? 0}/{CHEST_REQUIRED_ANSWERS}{chest?.reasons.length ? ' · ' + chest.reasons.join('，') : ''}</div>
               </div>
@@ -215,9 +219,22 @@ export function PetPage({ onBack }: { onBack: () => void }) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [editingName, setEditingName] = useState(false)
+  const [evolve, setEvolve] = useState<{ from: string; to: string; emoji: string } | null>(null)
+  const lastStageRef = useRef<number>(-1)
 
   const reload = async () => { const v = await getPetView(); setView(v); setNameInput(v.pet.name) }
   useEffect(() => { void reload() }, [])
+
+  // 阶段变化 → 弹出进化庆祝层（从上一阶段升上来才弹）
+  useEffect(() => {
+    if (!view) return
+    const cur = view.stage.stage
+    if (lastStageRef.current >= 0 && cur > lastStageRef.current) {
+      const names = ['幼崽', '少年', '青年', '成年']
+      setEvolve({ from: names[lastStageRef.current] ?? '', to: view.stage.name, emoji: view.emoji })
+    }
+    lastStageRef.current = cur
+  }, [view])
 
   if (!view) return <div className="page"><div className="card muted center">加载中…</div></div>
   const st = view.stage
@@ -262,6 +279,15 @@ export function PetPage({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="page">
+      {evolve && (
+        <div className="adv-evolve-overlay" role="dialog" aria-label="宠物进化" onClick={() => setEvolve(null)}>
+          <div className="rays" />
+          <div className="glow">{evolve.emoji}</div>
+          <div className="t1">进化成功！{evolve.to}</div>
+          <div className="t2">{pet.name} 从「{evolve.from}」成长到了「{evolve.to}」</div>
+          <button className="btn btn-primary" onClick={(e) => { e.stopPropagation(); setEvolve(null) }}>太棒了</button>
+        </div>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         <button className="back-btn" onClick={onBack}><ChevronRight size={18} style={{ transform: 'rotate(180deg)' }} /> 返回冒险乐园</button>
       </div>

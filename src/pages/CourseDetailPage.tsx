@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, BookOpen, Pencil, Plus, Upload, FileDown, Search, PencilLine, Trash2, Link2 } from 'lucide-react'
+import { ArrowLeft, BookOpen, Pencil, Plus, Upload, FileDown, Search, PencilLine, Trash2, Link2, ShieldCheck } from 'lucide-react'
 import { db, addQuestion, deleteQuestion, updateCourse, updateQuestion, findDuplicateQuestion } from '../db'
 import { QUESTION_TYPE_LABELS, VERIFICATION_LABELS, type Question, type QuestionType, type VerificationStatus } from '../db/types'
 import { PdfImportSheet } from '../components/PdfImportSheet'
 import { HtmlImportSheet } from '../components/HtmlImportSheet'
+import { VerifySheet, BatchVerifyPanel } from '../components/VerifySheets'
 
 export function CourseDetailPage({
   courseId,
   onBack,
   notify,
+  onWeakAnalysis,
 }: {
   courseId: string
   onBack: () => void
   notify: (m: string) => void
+  onWeakAnalysis?: (courseId: string) => void
 }) {
   const course = useLiveQuery(() => db.courses.get(courseId), [courseId])
   const questions = useLiveQuery(
@@ -39,6 +42,8 @@ export function CourseDetailPage({
   const [editingQuestion, setEditingQuestion] = useState<Question | 'new' | null>(null)
   const [importing, setImporting] = useState(false)
   const [webImporting, setWebImporting] = useState(false)
+  const [verifyQuestion, setVerifyQuestion] = useState<Question | null>(null)
+  const [batchVerifying, setBatchVerifying] = useState(false)
   const [search, setSearch] = useState('')
 
   useEffect(() => {
@@ -170,10 +175,18 @@ export function CourseDetailPage({
           <Link2 size={17} /> 网页抓题
         </button>
       </div>
-      <div style={{ marginBottom: 8 }}>
+      <div style={{ marginBottom: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         <button className="btn btn-ghost btn-sm" onClick={exportCourseJson}>
           <FileDown size={15} /> 导出本课程 JSON
         </button>
+        <button className="btn btn-ghost btn-sm" onClick={() => setBatchVerifying(true)}>
+          <ShieldCheck size={15} /> 批量核查答案
+        </button>
+        {onWeakAnalysis && (
+          <button className="btn btn-ghost btn-sm" onClick={() => onWeakAnalysis(courseId)}>
+            <ShieldCheck size={15} /> 薄弱知识点分析
+          </button>
+        )}
       </div>
 
       <div className="section-title">
@@ -234,6 +247,9 @@ export function CourseDetailPage({
                 )}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 'none' }}>
+                <button className="icon-btn" title="答案核查" aria-label="答案核查" onClick={() => setVerifyQuestion(q)}>
+                  <ShieldCheck size={16} />
+                </button>
                 <button className="icon-btn" title="编辑题目" aria-label="编辑题目" onClick={() => setEditingQuestion(q)}>
                   <PencilLine size={16} />
                 </button>
@@ -265,6 +281,21 @@ export function CourseDetailPage({
             setEditingQuestion(null)
             notify(msg)
           }}
+        />
+      )}
+
+      {verifyQuestion && (
+        <VerifySheet
+          question={verifyQuestion}
+          onClose={() => setVerifyQuestion(null)}
+          onChanged={(msg) => { notify(msg) }}
+        />
+      )}
+      {batchVerifying && (
+        <BatchVerifyPanel
+          courseId={courseId}
+          onClose={() => setBatchVerifying(false)}
+          onChanged={(msg) => notify(msg)}
         />
       )}
 

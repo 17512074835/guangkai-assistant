@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Sun, Moon, Download, Upload, Trash2, Database, Info, ShieldCheck, Clock, BookOpen, Sparkles } from 'lucide-react'
+import { Sun, Moon, Download, Upload, Trash2, Database, Info, ShieldCheck, Clock, BookOpen, Sparkles, Search as SearchIcon } from 'lucide-react'
 import { db, exportAll, importBackup, clearAllData, InvalidBackupError } from '../db'
 import { loadAiSettings, saveAiSettings, clearAiSettings, type AiSettings } from '../lib/ai'
+import { loadSearchSettings, saveSearchSettings, clearSearchSettings, PROVIDER_LABELS, DEFAULT_SEARXNG_ENDPOINT, type SearchSettings, type SearchProviderId } from '../lib/search'
 import type { Tab } from '../App'
 
 export function MePage({
@@ -59,6 +60,53 @@ export function MePage({
   const [aiKeyInput, setAiKeyInput] = useState('')
   const [aiModel, setAiModel] = useState<AiSettings['model']>(() => loadAiSettings().model)
   const [aiSaved, setAiSaved] = useState('')
+  const [search, setSearch] = useState<SearchSettings>(() => loadSearchSettings())
+  const [searchKeyInput, setSearchKeyInput] = useState('')
+  const [searchSaved, setSearchSaved] = useState('')
+  const [testingSearch, setTestingSearch] = useState(false)
+
+  const saveSearch = () => {
+    const next: SearchSettings = {
+      provider: search.provider,
+      apiKey: search.provider === 'searxng' ? '' : (searchKeyInput.trim() || search.apiKey),
+      endpoint: search.provider === 'searxng' ? (search.endpoint.trim() || DEFAULT_SEARXNG_ENDPOINT) : '',
+    }
+    if (next.provider !== 'searxng' && !next.apiKey) {
+      setSearchSaved('请填写该搜索服务的 API Key')
+      return
+    }
+    saveSearchSettings(next)
+    setSearch(next)
+    setSearchKeyInput('')
+    setSearchSaved(next.provider === 'searxng' ? `已保存：SearXNG（${next.endpoint}）` : `已保存：${PROVIDER_LABELS[next.provider]}，Key 只保存在本机`)
+  }
+
+  const removeSearch = () => {
+    clearSearchSettings()
+    setSearch({ provider: 'searxng', apiKey: '', endpoint: DEFAULT_SEARXNG_ENDPOINT })
+    setSearchKeyInput('')
+    setSearchSaved('已清除保存的搜索设置，恢复默认 SearXNG 公开实例（免 Key）')
+  }
+
+  const testSearch = async () => {
+    if (testingSearch) return
+    setTestingSearch(true)
+    setSearchSaved('')
+    try {
+      const { webSearch } = await import('../lib/search')
+      const cfg: SearchSettings = {
+        provider: search.provider,
+        apiKey: search.provider === 'searxng' ? '' : (searchKeyInput.trim() || search.apiKey),
+        endpoint: search.provider === 'searxng' ? (search.endpoint.trim() || DEFAULT_SEARXNG_ENDPOINT) : '',
+      }
+      const r = await webSearch('电子商务 B2C 定义', cfg, 3)
+      setSearchSaved(`连接成功，返回 ${r.length} 条结果${r[0] ? '：' + r[0].title.slice(0, 40) : ''}`)
+    } catch (e) {
+      setSearchSaved(`连接失败：${e instanceof Error ? e.message : '未知错误'}`)
+    } finally {
+      setTestingSearch(false)
+    }
+  }
 
   const saveAi = () => {
     const key = aiKeyInput.trim() || ai.apiKey
@@ -249,6 +297,48 @@ export function MePage({
         </div>
       </div>
 
+      <div className="section-title">答案核查设置（联网搜索）</div>
+      <div className="card">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+          <span className="icon-badge blue"><SearchIcon size={18} /></span>
+          <div className="grow">
+            <div style={{ fontWeight: 600 }}>联网核查答案用的搜索服务</div>
+            <div className="permission-hint" style={{ marginTop: 2 }}>
+              核查只比对「明确写出答案」的网页（官方/教材来源优先），不会用 AI 猜测，也不会自动改题目答案。
+            </div>
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="search-provider">搜索服务</label>
+          <select id="search-provider" className="input" value={search.provider} onChange={(e) => { setSearch({ ...search, provider: e.target.value as SearchProviderId }); setSearchSaved('') }}>
+            {(Object.keys(PROVIDER_LABELS) as SearchProviderId[]).map((p) => (
+              <option key={p} value={p}>{PROVIDER_LABELS[p]}</option>
+            ))}
+          </select>
+        </div>
+        {search.provider === 'searxng' ? (
+          <div className="field">
+            <label htmlFor="search-endpoint">SearXNG 实例地址</label>
+            <input id="search-endpoint" className="input" value={search.endpoint || DEFAULT_SEARXNG_ENDPOINT} onChange={(e) => setSearch({ ...search, endpoint: e.target.value })} placeholder={DEFAULT_SEARXNG_ENDPOINT} spellCheck={false} />
+            <div className="permission-hint">默认用公开实例 searxng.world（免 Key，JSON 输出）；若不稳定可换成你自己的 SearXNG 地址（需开启 format=json）。</div>
+          </div>
+        ) : (
+          <div className="field">
+            <label htmlFor="search-key">{PROVIDER_LABELS[search.provider].split('（')[0]} API Key</label>
+            <input id="search-key" className="input" type="password" autoComplete="off" spellCheck={false}
+              placeholder={search.apiKey ? `已保存（${search.apiKey.slice(0, 4)}…${search.apiKey.slice(-4)}），留空则不修改` : '粘贴 API Key'}
+              value={searchKeyInput} onChange={(e) => setSearchKeyInput(e.target.value)} />
+            <div className="permission-hint">只保存在本机浏览器 localStorage，不写进代码仓库、不上传服务器。</div>
+          </div>
+        )}
+        {searchSaved && <div className="permission-hint" role="status" style={{ marginBottom: 8 }}>{searchSaved}</div>}
+        <div className="sheet-actions">
+          <button className="btn btn-secondary" type="button" onClick={testSearch} disabled={testingSearch}>{testingSearch ? '测试中…' : '测试连接'}</button>
+          {search.apiKey && <button className="btn btn-secondary" type="button" onClick={removeSearch}>清除</button>}
+          <button className="btn btn-primary" type="button" onClick={saveSearch}>保存</button>
+        </div>
+      </div>
+
       <div className="section-title">数据备份与恢复</div>
       <div className="list">
         {stats.courses === 0 && (
@@ -339,14 +429,14 @@ export function MePage({
           <span className="icon-badge blue"><Info size={18} /></span>
           <div className="grow">
             <div className="title">广开智能答题助手</div>
-            <div className="sub">v0.5.1 · PWA · 数据保存在本机 IndexedDB</div>
+            <div className="sub">v0.6.0 · PWA · 数据保存在本机 IndexedDB</div>
           </div>
         </div>
         <div className="list-row">
           <span className="icon-badge blue"><ShieldCheck size={18} /></span>
           <div className="grow">
             <div className="title">AI 与联网搜索</div>
-            <div className="sub">AI 讲解需自己填 DeepSeek Key；不填也能正常刷题，联网搜索暂未接入</div>
+            <div className="sub">AI 讲解需自己填 DeepSeek Key；答案核查用联网搜索（默认 SearXNG 免 Key）</div>
           </div>
         </div>
       </div>

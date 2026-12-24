@@ -3,6 +3,8 @@ import type {
   AnswerEdit, AnswerHistory, AchievementRecord, Course, Exam, ExamResultItem, PlatformAnswerRecord, Question, RewardDay, RewardLedgerEntry, Round, VerificationRecord, WrongQuestion,
 } from './types'
 import type { ChestRecord, DailyChallenge, PetState } from './adventure-types'
+import type { LookupRecord, QuestionEdit, UserFeedback } from './quality-types'
+import { isBlockedQuality, looksStructurallyBroken } from './quality-types'
 
 export class GuangKaiDB extends Dexie {
   courses!: Table<Course, string>
@@ -21,6 +23,11 @@ export class GuangKaiDB extends Dexie {
   challenges!: Table<DailyChallenge, string>
   mapProgress!: Table<{ id: string; courseId: string; levelKey: string; kind: string; clearedIds: string[]; completed: boolean; completedAt?: number }, string>
   adventureMeta!: Table<{ key: string; value: unknown }, string>
+  /** v6 题库质量管理 */
+  questionEdits!: Table<QuestionEdit, string>
+  userFeedback!: Table<UserFeedback, string>
+  lookups!: Table<LookupRecord, string>
+  qualityMeta!: Table<{ key: string; value: unknown }, string>
   meta!: Table<{ key: string; value: unknown }, string>
 
   constructor(name = 'guangkai-assistant') {
@@ -87,6 +94,30 @@ export class GuangKaiDB extends Dexie {
       challenges: '&date',
       mapProgress: '&id, courseId',
       adventureMeta: '&key',
+      meta: '&key',
+    })
+    // v6：题库质量管理（题目质量状态 / 修改历史 / 用户纠错反馈 / 搜题与 AI 审核记录 / 质量巡检记录）；只新增表，questions 不加索引（沿用旧表结构，质量字段是可选属性）
+    this.version(6).stores({
+      courses: '&id, &name, createdAt, updatedAt',
+      questions: '&id, courseId, type, updatedAt',
+      wrongQuestions: '&id, courseId, questionId, [courseId+questionId], mastered, starred',
+      answerHistory: '&id, courseId, questionId, answeredAt, roundId, examId, [courseId+questionId]',
+      rounds: '&id, courseId, status, startedAt',
+      exams: '&id, courseId, status, startedAt',
+      verifications: '&id, questionId, courseId, checkedAt',
+      platformAnswers: '&id, questionId, courseId',
+      rewardDays: '&date, checkedInAt',
+      rewardLedger: '&id, date, at, type',
+      rewardAchievements: '&id, unlockedAt',
+      pets: '&id',
+      chests: '&date, openedAt',
+      challenges: '&date',
+      mapProgress: '&id, courseId',
+      adventureMeta: '&key',
+      questionEdits: '&id, questionId, courseId, at',
+      userFeedback: '&id, questionId, courseId, status, submittedAt',
+      lookups: '&id, questionId, courseId, at',
+      qualityMeta: '&key',
       meta: '&key',
     })
   }
@@ -265,7 +296,7 @@ export function shuffle<T>(arr: T[]): T[] {
  * - wrong：只从该课程未掌握的错题中随机抽 50 题（不足则全部）。
  */
 export async function startRound(courseId: string, mode: 'normal' | 'wrong' = 'normal'): Promise<{ round: Round; poolSize: number }> {
-  const all = await db.questions.where('courseId').equals(courseId).toArray()
+  const all = (await db.questions.where('courseId').equals(courseId).toArray()).filter((q) => !isBlockedQuality(q.qualityStatus) && !(q.qualityStatus ? false : looksStructurallyBroken(q)))
   let pool: Question[]
   if (mode === 'wrong') {
     const wrongs = await db.wrongQuestions.where('courseId').equals(courseId).filter((w) => !w.mastered).toArray()
@@ -296,7 +327,7 @@ export async function startKnowledgePointRound(
   knowledgePoint: string,
   classify: (q: Question) => string,
 ): Promise<{ round: Round; poolSize: number }> {
-  const all = await db.questions.where('courseId').equals(courseId).toArray()
+  const all = (await db.questions.where('courseId').equals(courseId).toArray()).filter((q) => !isBlockedQuality(q.qualityStatus) && !(q.qualityStatus ? false : looksStructurallyBroken(q)))
   const pool = all.filter((q) => classify(q) === knowledgePoint)
   const picked = shuffle(pool).slice(0, ROUND_SIZE)
   const round: Round = {
@@ -340,7 +371,7 @@ export async function submitAnswer(input: {
       }
     }
   }
-  const pending = q.verificationStatus === 'unverified' || !q.correctAnswer.trim()
+  const pending = q.verificationStatus === 'unverified' || !q.correctAnswer.trim() || q.qualityStatus === 'pending-verify'
   const now = Date.now()
   const ua = input.userAnswer.trim()
   const ca = q.correctAnswer.trim()
@@ -472,7 +503,7 @@ export async function startExam(cfg: ExamConfig): Promise<{ exam: Exam; poolSize
   const { courseId } = cfg
   const durationMinutes = Math.max(1, Math.round(cfg.durationMinutes ?? 60))
   const count = Math.max(1, Math.min(200, Math.round(cfg.questionCount ?? ROUND_SIZE)))
-  const pool = await db.questions.where('courseId').equals(courseId).toArray()
+  const pool = (await db.questions.where('courseId').equals(courseId).toArray()).filter((q) => !isBlockedQuality(q.qualityStatus) && !(q.qualityStatus ? false : looksStructurallyBroken(q)))
   const picked = shuffle(pool).slice(0, count)
   const now = Date.now()
   const exam: Exam = {
@@ -520,7 +551,7 @@ export interface ExamSubmitSummary {
 
 function judgeOf(q: Question, userAnswer: string): { correctAnswer: string; status: ExamResultItem['status']; pending: boolean } {
   const ca = q.correctAnswer.trim()
-  const pending = q.verificationStatus === 'unverified' || !ca || isTextType(q)
+  const pending = q.verificationStatus === 'unverified' || !ca || isTextType(q) || q.qualityStatus === 'pending-verify'
   const ua = userAnswer.trim()
   if (q.type === 'judge') {
     return { correctAnswer: ca, status: pending ? 'pending' : normalizeJudge(ua) === normalizeJudge(ca) ? 'correct' : 'wrong', pending }
@@ -796,7 +827,7 @@ export async function pruneOrphans(): Promise<void> {
 
 export interface BackupFile {
   format: 'guangkai-assistant-backup'
-  version: 1 | 2 | 3 | 4 | 5
+  version: 1 | 2 | 3 | 4 | 5 | 6
   exportedAt: number
   courses: Course[]
   questions: Question[]
@@ -815,10 +846,15 @@ export interface BackupFile {
   challenges?: DailyChallenge[]
   mapProgress?: MapProgressRecord[]
   adventureMeta?: { key: string; value: unknown }[]
+  /** v6：题库质量管理数据 */
+  questionEdits?: QuestionEdit[]
+  userFeedback?: UserFeedback[]
+  lookups?: LookupRecord[]
+  qualityMeta?: { key: string; value: unknown }[]
 }
 
 export async function exportAll(): Promise<BackupFile> {
-  const [courses, questions, wrongQuestions, answerHistory, rounds, exams, verifications, platformAnswers, rewardDays, rewardLedger, rewardAchievements, pets, chests, challenges, mapProgress, adventureMeta] = await Promise.all([
+  const [courses, questions, wrongQuestions, answerHistory, rounds, exams, verifications, platformAnswers, rewardDays, rewardLedger, rewardAchievements, pets, chests, challenges, mapProgress, adventureMeta, questionEdits, userFeedback, lookups, qualityMeta] = await Promise.all([
     db.courses.toArray(),
     db.questions.toArray(),
     db.wrongQuestions.toArray(),
@@ -835,10 +871,14 @@ export async function exportAll(): Promise<BackupFile> {
     db.challenges.toArray(),
     db.mapProgress.toArray(),
     db.adventureMeta.toArray(),
+    db.questionEdits.toArray(),
+    db.userFeedback.toArray(),
+    db.lookups.toArray(),
+    db.qualityMeta.toArray(),
   ])
   return {
     format: 'guangkai-assistant-backup',
-    version: 5,
+    version: 6,
     exportedAt: Date.now(),
     courses,
     questions,
@@ -856,6 +896,10 @@ export async function exportAll(): Promise<BackupFile> {
     challenges,
     mapProgress,
     adventureMeta,
+    questionEdits,
+    userFeedback,
+    lookups,
+    qualityMeta,
   }
 }
 
@@ -884,7 +928,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 export function validateBackup(raw: unknown): BackupFile {
   if (!isObj(raw)) throw new InvalidBackupError('文件内容不是对象')
   if (raw.format !== 'guangkai-assistant-backup') throw new InvalidBackupError('不是本应用的备份文件（format 不匹配）')
-  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3 && raw.version !== 4 && raw.version !== 5) throw new InvalidBackupError('不支持的备份版本')
+  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3 && raw.version !== 4 && raw.version !== 5 && raw.version !== 6) throw new InvalidBackupError('不支持的备份版本')
   const arr = (key: string, optional = false): unknown[] => {
     const v = raw[key]
     if (v === undefined && optional) return []
@@ -907,6 +951,18 @@ export function validateBackup(raw: unknown): BackupFile {
   const challenges = arr('challenges', true)
   const mapProgress = arr('mapProgress', true)
   const adventureMeta = arr('adventureMeta', true)
+  const questionEdits = arr('questionEdits', true)
+  const userFeedback = arr('userFeedback', true)
+  const lookups = arr('lookups', true)
+  const qualityMeta = arr('qualityMeta', true)
+  const courseIds = new Set<string>()
+  courses.forEach((c, i) => {
+    if (!isObj(c) || !isStr(c.id) || !isStr(c.name) || !c.name.trim() || !isStr(c.description) || !isNum(c.createdAt) || !isNum(c.updatedAt)) {
+      throw new InvalidBackupError(`第 ${i + 1} 条课程数据不合法`)
+    }
+    if (courseIds.has(c.id)) throw new InvalidBackupError(`课程 id 重复：${c.id}`)
+    courseIds.add(c.id)
+  })
 
   // v5 冒险乐园数据校验（宽松但必须结构正确）
   pets.forEach((p, i) => {
@@ -934,14 +990,27 @@ export function validateBackup(raw: unknown): BackupFile {
   adventureMeta.forEach((m, i) => {
     if (!isObj(m) || !isStr(m.key)) throw new InvalidBackupError(`第 ${i + 1} 条冒险元数据不合法`)
   })
-
-  const courseIds = new Set<string>()
-  courses.forEach((c, i) => {
-    if (!isObj(c) || !isStr(c.id) || !isStr(c.name) || !c.name.trim() || !isStr(c.description) || !isNum(c.createdAt) || !isNum(c.updatedAt)) {
-      throw new InvalidBackupError(`第 ${i + 1} 条课程数据不合法`)
+  // v6 题库质量管理数据校验
+  questionEdits.forEach((e, i) => {
+    if (!isObj(e) || !isStr(e.id) || !isStr(e.questionId) || !isStr(e.courseId) || !isNum(e.at) || !isStr(e.reason) || !isObj(e.before) || !isObj(e.after)) {
+      throw new InvalidBackupError(`第 ${i + 1} 条题目修改历史不合法`)
     }
-    if (courseIds.has(c.id)) throw new InvalidBackupError(`课程 id 重复：${c.id}`)
-    courseIds.add(c.id)
+    if (!courseIds.has(e.courseId)) throw new InvalidBackupError(`题目修改历史 ${e.id} 引用了不存在的课程 ${e.courseId}`)
+  })
+  userFeedback.forEach((f, i) => {
+    if (!isObj(f) || !isStr(f.id) || !isStr(f.questionId) || !isStr(f.courseId) || !isStr(f.type) || !isStr(f.content) || !isNum(f.submittedAt)) {
+      throw new InvalidBackupError(`第 ${i + 1} 条纠错反馈不合法`)
+    }
+    if (!courseIds.has(f.courseId)) throw new InvalidBackupError(`纠错反馈 ${f.id} 引用了不存在的课程 ${f.courseId}`)
+  })
+  lookups.forEach((l, i) => {
+    if (!isObj(l) || !isStr(l.id) || !isStr(l.questionId) || !isStr(l.courseId) || !isNum(l.at) || !Array.isArray(l.sources) || !isObj(l.ai)) {
+      throw new InvalidBackupError(`第 ${i + 1} 条搜题记录不合法`)
+    }
+    if (!courseIds.has(l.courseId)) throw new InvalidBackupError(`搜题记录 ${l.id} 引用了不存在的课程 ${l.courseId}`)
+  })
+  qualityMeta.forEach((m, i) => {
+    if (!isObj(m) || !isStr(m.key)) throw new InvalidBackupError(`第 ${i + 1} 条质量元数据不合法`)
   })
 
   const qIds = new Set<string>()
@@ -1066,6 +1135,10 @@ export interface ImportResult {
   addedChallenges?: number
   addedMapProgress?: number
   addedAdventureMeta?: number
+  addedQuestionEdits?: number
+  addedUserFeedback?: number
+  addedLookups?: number
+  addedQualityMeta?: number
 }
 
 /**
@@ -1086,7 +1159,7 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
 
   const result: ImportResult = { addedCourses: 0, skippedCourses: 0, addedQuestions: 0, skippedQuestions: 0, addedWrongQuestions: 0, addedRounds: 0, addedAnswerHistory: 0, addedExams: 0, addedVerifications: 0, addedPlatformAnswers: 0, addedRewardDays: 0, addedRewardLedger: 0, addedRewardAchievements: 0 }
 
-  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.pets, db.chests, db.challenges, db.mapProgress, db.adventureMeta, db.meta]
+  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.pets, db.chests, db.challenges, db.mapProgress, db.adventureMeta, db.questionEdits, db.userFeedback, db.lookups, db.qualityMeta, db.meta]
   await (db.transaction as any)('rw', ALL_TABLES, async () => {
     const existingCourses = await db.courses.toArray()
     const existingIds = new Set(existingCourses.map((c) => c.id))
@@ -1221,6 +1294,11 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
     const curFloor = (clockRec?.value as { floor?: number } | undefined)?.floor ?? 0
     const importedFloor = Math.max(0, ...(backup.rewardLedger ?? []).map((e) => e.at), ...(backup.rewardDays ?? []).map((d) => d.updatedAt))
     if (importedFloor > curFloor) await db.meta.put({ key: 'reward-clock', value: { floor: importedFloor } })
+    // v6 题库质量数据：按 id/key 去重（已存在跳过，不覆盖当日人工记录）
+    for (const e of backup.questionEdits ?? []) { if (await db.questionEdits.get(e.id)) continue; await db.questionEdits.add(e); result.addedQuestionEdits = (result.addedQuestionEdits ?? 0) + 1 }
+    for (const f of backup.userFeedback ?? []) { if (await db.userFeedback.get(f.id)) continue; await db.userFeedback.add(f); result.addedUserFeedback = (result.addedUserFeedback ?? 0) + 1 }
+    for (const l of backup.lookups ?? []) { if (await db.lookups.get(l.id)) continue; await db.lookups.add(l); result.addedLookups = (result.addedLookups ?? 0) + 1 }
+    for (const m of backup.qualityMeta ?? []) { if (await db.qualityMeta.get(m.key)) continue; await db.qualityMeta.add(m); result.addedQualityMeta = (result.addedQualityMeta ?? 0) + 1 }
   })
 
   return result
@@ -1228,7 +1306,7 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
 
 /** 清空全部本地数据（仅用于「我的」页人工确认重置） */
 export async function clearAllData(): Promise<void> {
-  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.pets, db.chests, db.challenges, db.mapProgress, db.adventureMeta, db.meta]
+  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.pets, db.chests, db.challenges, db.mapProgress, db.adventureMeta, db.questionEdits, db.userFeedback, db.lookups, db.qualityMeta, db.meta]
   await (db.transaction as any)('rw', ALL_TABLES, async () => {
     await db.questions.clear()
     await db.wrongQuestions.clear()
@@ -1245,6 +1323,10 @@ export async function clearAllData(): Promise<void> {
     await db.challenges.clear()
     await db.mapProgress.clear()
     await db.adventureMeta.clear()
+    await db.questionEdits.clear()
+    await db.userFeedback.clear()
+    await db.lookups.clear()
+    await db.qualityMeta.clear()
     await db.meta.clear()
     await db.courses.clear()
   })

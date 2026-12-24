@@ -4,6 +4,7 @@ import {
   Sparkles, Gift, Swords, Map, ChevronRight, Star, Heart, RefreshCw, Trophy, Clock, Lock, CheckCircle2, Play,
 } from 'lucide-react'
 import { db } from '../db'
+import { loadPrefs } from '../lib/prefs'
 import { localDateStr, getRewardSummary } from '../db/reward'
 import {
   getPetView, renamePet, interactPet, equipPetSkin, switchPetSpecies,
@@ -239,6 +240,7 @@ export function PetPage({ onBack }: { onBack: () => void }) {
   if (!view) return <div className="page"><div className="card muted center">加载中…</div></div>
   const st = view.stage
   const pet = view.pet
+  const petInteractionOn = loadPrefs().petEnabled
   const unlockedSkins = pet.unlockedSkins ?? []
   const skinDef = PET_SKINS.find((s) => s.id === pet.skin) ?? PET_SKINS[0]
 
@@ -335,13 +337,17 @@ export function PetPage({ onBack }: { onBack: () => void }) {
       </div>
 
       <div className="section-title">互动</div>
-      <div className="adv-interactions">
-        {PET_INTERACTIONS.map((a) => (
-          <button key={a.id} className="adv-interaction" onClick={() => doInteract(a.id)} disabled={busy}>
-            <span style={{ fontSize: 22 }}>{a.emoji}</span><span>{a.label}</span>
-          </button>
-        ))}
-      </div>
+      {petInteractionOn ? (
+        <div className="adv-interactions">
+          {PET_INTERACTIONS.map((a) => (
+            <button key={a.id} className="adv-interaction" onClick={() => doInteract(a.id)} disabled={busy}>
+              <span style={{ fontSize: 22 }}>{a.emoji}</span><span>{a.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="card muted center" style={{ padding: 14, fontSize: 13.5 }}>宠物互动已在「设置」里关闭；可在 设置 → 宠物互动 重新开启。宠物仍会正常成长。</div>
+      )}
 
       <div className="section-title">选择宠物（进化或解锁）</div>
       <div className="list">

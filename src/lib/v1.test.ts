@@ -172,7 +172,7 @@ describe('个性化设置 normalizePrefs / resolveDark / 版本号', () => {
     expect(resolveDark({ ...DEFAULT_PREFS, theme: 'light' }, true)).toBe(false)
   })
 
-  it('版本号统一为 1.2.2', () => {
-    expect(APP_VERSION).toBe('1.2.2')
+  it('版本号统一为 1.2.3', () => {
+    expect(APP_VERSION).toBe('1.2.3')
   })
 })

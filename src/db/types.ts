@@ -218,6 +218,111 @@ export const VERIFICATION_LABELS: Record<VerificationStatus, string> = {
   'single-source': '单一来源参考',
 }
 
+// ---------------- 每日打卡与奖励系统 ----------------
+
+export type RewardTaskId = 'checkin' | 'short' | 'short1' | 'answer10' | 'answer50' | 'review'
+
+/** 每日打卡记录（按本地日期 YYYY-MM-DD 唯一；同一天只有一条，重复调用不会重复发奖） */
+export interface RewardDay {
+  /** 本地日期 YYYY-MM-DD（主键） */
+  date: string
+  checkedInAt?: number
+  /** 签到来源：手动签到 / 有效答题自动签到 */
+  checkInSource?: 'manual' | 'auto'
+  /** 当天已判分的不同题目 id（同一题一天只算一道有效答题） */
+  answerIds: string[]
+  /** 当天已复习（答对/重做）的错题题 id */
+  reviewedIds: string[]
+  /** 当天任务是否已领取：taskId → 领取时间戳 */
+  claimed: Partial<Record<RewardTaskId, number>>
+  /** 当天已经发放过的连续签到里程碑（3 / 7 / 30…） */
+  streakMilestones: number[]
+  /** 当天已获得积分（含被每日上限截断后的实际到账） */
+  earned: number
+  updatedAt: number
+}
+
+export type LedgerType =
+  | 'checkin'
+  | 'answer10'
+  | 'answer50'
+  | 'review'
+  | 'streak3'
+  | 'streak7'
+  | 'streak30'
+
+/** 积分明细（每一笔积分变化都有记录，永久保留） */
+export interface RewardLedgerEntry {
+  id: string
+  /** 本地日期 YYYY-MM-DD */
+  date: string
+  at: number
+  type: LedgerType
+  delta: number
+  note: string
+  /** 入账后的积分余额 */
+  balanceAfter: number
+}
+
+/** 已解锁的成就勋章（每个 id 只解锁一次） */
+export interface AchievementRecord {
+  id: string
+  unlockedAt: number
+  title: string
+}
+
+/** 奖励系统元数据（存在 meta 表 key='reward-profile'） */
+export interface RewardProfile {
+  /** 单调时钟防回拨：见过的最大时间戳 */
+  clockFloor: number
+  createdAt: number
+}
+
+export interface RewardRule {
+  id: RewardTaskId
+  label: string
+  points: number
+  /** 每日积分上限（不含连续签到奖励说明见 REWARD_DAILY_CAP） */
+  description: string
+}
+
+export const REWARD_RULES: RewardRule[] = [
+  { id: 'checkin', label: '每日签到', points: 5, description: '每天首次签到（或当天完成至少 1 道有效答题自动签到），每天只发一次' },
+  { id: 'answer10', label: '完成 10 道有效答题', points: 5, description: '当天不同题目、已判分的答题达到 10 道' },
+  { id: 'answer50', label: '完成 50 道有效答题', points: 15, description: '当天不同题目、已判分的答题达到 50 道' },
+  { id: 'review', label: '完成全部复习任务', points: 10, description: '当天复习过错题，且错题本当前没有未掌握的错题' },
+]
+
+export const STREAK_BONUSES: { days: number; points: number }[] = [
+  { days: 3, points: 10 },
+  { days: 7, points: 30 },
+  { days: 30, points: 100 },
+]
+
+/** 每日积分上限（含签到、任务和连续签到奖励；超出部分不再发放） */
+export const REWARD_DAILY_CAP = 100
+
+export const ACHIEVEMENTS: { id: string; title: string; description: string }[] = [
+  { id: 'first-checkin', title: '第一次打卡', description: '完成第一次学习签到' },
+  { id: 'streak-3', title: '连续签到 3 天', description: '连续签到达到 3 天' },
+  { id: 'streak-7', title: '连续签到 7 天', description: '连续签到达到 7 天' },
+  { id: 'streak-30', title: '连续签到 30 天', description: '连续签到达到 30 天' },
+  { id: 'answers-100', title: '累计答题 100 题', description: '累计完成 100 道不同的有效答题' },
+  { id: 'answers-500', title: '累计答题 500 题', description: '累计完成 500 道不同的有效答题' },
+  { id: 'answers-1000', title: '累计答题 1000 题', description: '累计完成 1000 道不同的有效答题' },
+  { id: 'course-complete', title: '首次完成一门课程的全部题目', description: '某门课程的所有题目都已答过' },
+  { id: 'exam-first', title: '首次完成一次模拟考试', description: '完成并交卷第一场模拟考试' },
+]
+
+export const LEVELS: { minPoints: number; name: string }[] = [
+  { minPoints: 0, name: '学习新手' },
+  { minPoints: 100, name: '学习学徒' },
+  { minPoints: 300, name: '学习达人' },
+  { minPoints: 600, name: '进阶学霸' },
+  { minPoints: 1000, name: '超级学霸' },
+  { minPoints: 2000, name: '知识大师' },
+]
+
 export function isAnswerPending(q: Pick<Question, 'correctAnswer' | 'verificationStatus'>): boolean {
   return q.verificationStatus === 'unverified' || !q.correctAnswer || !q.correctAnswer.trim()
 }

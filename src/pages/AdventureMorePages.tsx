@@ -9,11 +9,12 @@ import { db } from '../db'
 import {
   getCourseMap, levelQuestions, getMedalBook, setShowcaseMedals, getDressCatalog, getDressProfile,
   equipDress, buyDressItem, getAiPartner, updateAiPartner, chatWithAi, clearAiMessages, buildYearReport, renderReportImage,
-  PET_SKINS, RARITY_LABELS, DRESS_ITEMS, DRESS_SLOT_LABELS, AI_ROLE_LABELS,
+  PET_SKINS, RARITY_LABELS, DRESS_SLOT_LABELS, AI_ROLE_LABELS,
 } from '../db/adventure'
 import type { MapLevelState, DressSlot, AiRole, YearReport } from '../db/adventure-types'
 import type { AiContext } from '../db/adventure'
 import { PetFigure } from '../components/PetArt'
+import { titleDisplayName, dressBgClass } from '../lib/dressNames'
 
 // ================= 冒险地图 =================
 
@@ -231,12 +232,12 @@ export function DressPage({ onBack }: { onBack: () => void }) {
       {msg && <div className="reward-msg" role="status" style={{ marginBottom: 8 }}>{msg}</div>}
 
       {/* 预览 */}
-      <div className={`card adv-profile-preview ${dress.background.replace('bg-', 'bg-')}`}>
+      <div className={`card adv-profile-preview ${dressBgClass(dress.background)}`}>
         <div className={`adv-avatar-frame ${dress.avatarFrame.replace('frame-', 'frame-')}`}>
           <span style={{ fontSize: 40 }}>{avatar}</span>
         </div>
         <div>
-          <div className="adv-profile-name">{avatar} 学习中的我 <span className="chip orange">{dress.title === 'title-default' ? '萌新学者' : DRESS_ITEMS.find((x) => x.id === dress.title)?.name ?? dress.title}</span></div>
+          <div className="adv-profile-name">{avatar} 学习中的我 <span className="chip orange">{titleDisplayName(dress.title, '萌新学者')}</span></div>
           <div className="adv-profile-sub">积分余额 {balance} · 已拥有装扮 {dress.owned.length} 件</div>
           <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
             {showcaseMedals.length > 0 ? showcaseMedals.map((m) => <span key={m.id} className={`chip rarity-${m.rarity}`}><Trophy size={11} /> {m.title}</span>) : <span className="chip">还没有设置展示勋章</span>}

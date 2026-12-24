@@ -5,6 +5,7 @@ import { db, exportAll, importBackup, clearAllData, InvalidBackupError } from '.
 import { loadAiSettings, saveAiSettings, clearAiSettings, type AiSettings } from '../lib/ai'
 import { loadSearchSettings, saveSearchSettings, clearSearchSettings, PROVIDER_LABELS, DEFAULT_SEARXNG_ENDPOINT, type SearchSettings, type SearchProviderId } from '../lib/search'
 import type { Tab } from '../App'
+import { APP_VERSION } from '../version'
 
 export function MePage({
   dark,
@@ -15,7 +16,7 @@ export function MePage({
   dark: boolean
   setDark: (v: boolean) => void
   notify: (m: string) => void
-  go: (tab: Tab, courseId?: string | null) => void
+  go: (tab: Tab, courseId?: any, section?: string) => void
 }) {
   const stats = useLiveQuery(async () => {
     const [courses, questions, wrongs, history, rounds] = await Promise.all([
@@ -434,6 +435,27 @@ export function MePage({
             <div className="sub">当前：{dark ? '深色模式' : '浅色模式'}（点击切换）</div>
           </div>
         </button>
+        <button className="list-row" onClick={() => go('settings')}>
+          <span className="icon-badge blue"><Sun size={18} /></span>
+          <div className="grow">
+            <div className="title">个性化设置</div>
+            <div className="sub">主题（浅色/深色/跟随系统）· 字号 · 动画 · 音效 · 宠物互动 · 首页布局</div>
+          </div>
+        </button>
+        <button className="list-row" onClick={() => go('stats')}>
+          <span className="icon-badge green"><Database size={18} /></span>
+          <div className="grow">
+            <div className="title">学习数据统计</div>
+            <div className="sub">课程掌握度 · 近 7/30 天趋势 · 正确率 · 错题 · 积分曲线 · 宠物成长</div>
+          </div>
+        </button>
+        <button className="list-row" onClick={() => go('search')}>
+          <span className="icon-badge purple"><SearchIcon size={18} /></span>
+          <div className="grow">
+            <div className="title">全局题目搜索</div>
+            <div className="sub">按关键词/课程/题型/核实状态/掌握状态找题，支持按错误次数排序</div>
+          </div>
+        </button>
         <button className="list-row" onClick={() => setConfirmClear(true)}>
           <span className="icon-badge red"><Trash2 size={18} /></span>
           <div className="grow">
@@ -449,7 +471,7 @@ export function MePage({
           <span className="icon-badge blue"><Info size={18} /></span>
           <div className="grow">
             <div className="title">广开智能答题助手</div>
-            <div className="sub">v0.7.0 · PWA · 数据保存在本机 IndexedDB</div>
+            <div className="sub">v{APP_VERSION} · PWA · 数据保存在本机 IndexedDB</div>
           </div>
         </div>
         <div className="list-row">

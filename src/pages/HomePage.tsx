@@ -10,6 +10,9 @@ import { getPetView, getChestStatus, getChallengeStatus, getDressProfile } from 
 import type { PetView } from '../db/adventure'
 import type { Prefs } from '../lib/prefs'
 import { APP_VERSION } from '../version'
+import { QUICK_ACTIONS } from '../lib/nav'
+import { listRecentVisits, getQuickActions } from '../db/appdata'
+import { navigate } from '../lib/router'
 
 function startOfToday(): number {
   const d = new Date()
@@ -32,6 +35,17 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
   const [chest, setChest] = useState<Awaited<ReturnType<typeof getChestStatus>> | null>(null)
   const [challenge, setChallenge] = useState<Awaited<ReturnType<typeof getChallengeStatus>> | null>(null)
   const [busy, setBusy] = useState(false)
+  const [quickIds, setQuickIds] = useState<string[]>(['practice', 'wrong', 'review', 'exam'])
+  const [recents, setRecents] = useState<{ path: string; title: string; at: number; params?: any }[]>([])
+  const [unread, setUnread] = useState(0)
+  useEffect(() => {
+    void getQuickActions().then(setQuickIds)
+    void listRecentVisits().then((l) => setRecents(l.slice(1, 6)))
+    void import('../db/appdata').then((m) => m.unreadMessageCount()).then(setUnread)
+    const onVisited = () => { void listRecentVisits().then((l) => setRecents(l.slice(1, 6))); void import('../db/appdata').then((m) => m.unreadMessageCount()).then(setUnread) }
+    window.addEventListener('gk-visited', onVisited)
+    return () => window.removeEventListener('gk-visited', onVisited)
+  }, [])
 
   const courses = useLiveQuery(() => db.courses.orderBy('createdAt').reverse().toArray(), [], [])
   const questions = useLiveQuery(() => db.questions.toArray(), [], [])
@@ -41,7 +55,6 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
   const wrongCount = useLiveQuery(() => db.wrongQuestions.filter((w) => !w.mastered).count(), [], 0)
   const recentRounds = useLiveQuery(() => db.rounds.orderBy('startedAt').reverse().limit(3).toArray(), [], [])
   const recentHistory = useLiveQuery(() => db.answerHistory.orderBy('answeredAt').reverse().limit(4).toArray(), [], [])
-  const unmasteredWrongs = useLiveQuery(() => db.wrongQuestions.filter((w) => !w.mastered).limit(5).toArray(), [], [])
 
   const reload = async () => {
     const [sum, pv, dr, ch, cg] = await Promise.all([
@@ -100,6 +113,10 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
           </span>
         </button>
         <div className="home-top-right">
+          <button className="icon-btn home-msg-btn" onClick={() => go('me')} aria-label="消息中心" title="消息中心">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
+            {unread > 0 && <span className="msg-badge">{unread > 99 ? '99+' : unread}</span>}
+          </button>
           <button className="home-coins" onClick={() => go('rewards')} title="积分与奖励">
             <span className="coin">✦</span>
             <span className="home-coins-num">{summary?.totalPoints ?? 0}</span>
@@ -134,7 +151,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
         <button className="home-status-item" onClick={() => go('wrong')}>
           <span className="hs-ic orange"><BookX size={17} /></span>
           <span className="hs-num">{wrongCount ?? 0}</span>
-          <span className="hs-label">今日待复习</span>
+          <span className="hs-label">待复习</span>
         </button>
         <button className="home-status-item" onClick={() => go('stats')}>
           <span className="hs-ic red"><Flame size={17} /></span>
@@ -144,7 +161,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
         <button className="home-status-item" onClick={() => go('stats')}>
           <span className="hs-ic blue"><Target size={17} /></span>
           <span className="hs-num">{summary?.totalCheckins ?? 0}<i> 天</i></span>
-          <span className="hs-label">累计打卡</span>
+          <span className="hs-label">累计签到</span>
         </button>
       </div>
 
@@ -156,7 +173,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
           <ChevronRight size={18} className="ha-chev" />
         </button>
         <div className="home-action-grid">
-          <button className="home-action small" onClick={() => { if ((wrongCount ?? 0) > 0) go('answer', unmasteredWrongs?.[0]?.courseId ?? null); else go('wrong') }}>
+          <button className="home-action small" onClick={() => go('wrong')}>
             <span className="ha-ic orange"><Hand size={19} /></span>
             <span className="ha-text"><b>今日复习</b><small>{wrongCount ? `${wrongCount} 题待复习` : '错题已清空'}</small></span>
           </button>
@@ -174,6 +191,42 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
           </button>
         </div>
       </div>
+
+      {/* ---------- 常用功能（可自定义） ---------- */}
+      <section className="home-quick">
+        <div className="home-sec-head">
+          <b>常用功能</b>
+          <button className="link-btn" onClick={() => navigate('me/appearance')}>自定义</button>
+        </div>
+        <div className="home-quick-grid">
+          {QUICK_ACTIONS.filter((a) => quickIds.includes(a.id)).map((a) => (
+            <button key={a.id} className="home-quick-item" onClick={() => navigate(a.path)}>
+              <span className="home-quick-label">{a.label}</span>
+              <span className="home-quick-desc">{a.desc}</span>
+            </button>
+          ))}
+          {QUICK_ACTIONS.filter((a) => !quickIds.includes(a.id)).slice(0, 1).map((a) => (
+            <button key={a.id} className="home-quick-item more" onClick={() => navigate('search')}>
+              <span className="home-quick-label">更多</span>
+              <span className="home-quick-desc">全局搜索全部功能</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {recents.length > 0 && (
+        <section className="home-recent-visits">
+          <div className="home-sec-head">
+            <b>最近访问</b>
+            <button className="link-btn" onClick={() => navigate('me/recents')}>全部</button>
+          </div>
+          <div className="home-recent-visit-list">
+            {recents.map((r, i) => (
+              <button key={i} className="home-visit-chip" onClick={() => navigate(r.path, r.params ?? {})}>{r.title}</button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ---------- 宠物 & 签到（均衡/游戏布局显示大卡；专注布局收成一行） ---------- */}
       {petOn && pet && layout !== 'focus' && (

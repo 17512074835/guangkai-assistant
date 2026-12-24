@@ -6,6 +6,8 @@ import { db } from '../db'
 import { QUESTION_TYPE_LABELS, type QuestionType } from '../db/types'
 import { DEFAULT_SEARCH, searchQuestions, type SearchFilters, type SearchResult } from '../lib/insights'
 import type { Tab } from '../App'
+import { listFavorites, toggleFavorite } from '../db/appdata'
+import { useRoute } from '../lib/router'
 
 export function SearchPage({ onBack, go }: { onBack: () => void; go: (tab: Tab, arg?: any) => void }) {
   const [filters, setFilters] = useState<SearchFilters>({ ...DEFAULT_SEARCH })
@@ -13,6 +15,14 @@ export function SearchPage({ onBack, go }: { onBack: () => void; go: (tab: Tab, 
   const [loading, setLoading] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
+  const { params: routeParams } = useRoute()
+  const [favIds, setFavIds] = useState<Set<string>>(new Set())
+  useEffect(() => { void listFavorites().then((fs) => setFavIds(new Set(fs.filter((f) => f.kind === 'question').map((f) => f.refId)))) }, [])
+  useEffect(() => { const q0 = routeParams.q; if (q0) setFilters((f) => ({ ...f, query: q0 })) }, [routeParams.q])
+  const toggleQ = async (it: SearchResult['items'][number]) => {
+    const on = await toggleFavorite({ kind: 'question', refId: it.q.id, title: it.q.content.slice(0, 40), meta: { courseId: it.q.courseId } })
+    setFavIds((prev) => { const n = new Set(prev); if (on) n.add(it.q.id); else n.delete(it.q.id); return n })
+  }
   const seq = useRef(0)
   const courses = useLiveQuery(() => db.courses.orderBy('name').toArray(), [], [])
   const debounce = useRef<number | undefined>(undefined)
@@ -158,6 +168,7 @@ export function SearchPage({ onBack, go }: { onBack: () => void; go: (tab: Tab, 
                   <div className="search-field"><span>来源：</span>{it.q.source || '未标注来源'}{it.q.knowledgePoint ? ` · 知识点：${it.q.knowledgePoint}` : ''}</div>
                   <div className="search-field muted">已答 {it.answered} 次 · 答对 {it.correct} 次</div>
                   <div className="sheet-actions" style={{ marginTop: 8 }}>
+                    <button className="btn btn-secondary btn-sm fav-question-btn" onClick={() => toggleQ(it)} aria-label="收藏题目">{favIds.has(it.q.id) ? '★ 已收藏' : '☆ 收藏题目'}</button>
                     <button className="btn btn-primary btn-sm" onClick={() => practice(it)}><Play size={14} /> 答这道题</button>
                   </div>
                 </div>

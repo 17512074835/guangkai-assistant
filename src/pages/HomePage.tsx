@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import {
-  Plus, Sparkles, BookX, Upload, BookOpen, ChevronRight, TrendingUp,
+  Plus, Sparkles, BookX, Upload, BookOpen, ChevronRight, TrendingUp, ListChecks,
 } from 'lucide-react'
 import type { Tab } from '../App'
 
@@ -104,6 +104,15 @@ export function HomePage({ go }: { go: (tab: Tab, courseId?: string | null) => v
           <div>
             <div className="qa-label">开始刷题</div>
             <div className="qa-sub">随机抽 50 题 · 即时判分</div>
+          </div>
+        </button>
+        <button className="quick-action" onClick={() => go('exam')}>
+          <span className="icon-badge orange">
+            <ListChecks size={19} />
+          </span>
+          <div>
+            <div className="qa-label">模拟考试</div>
+            <div className="qa-sub">限时 50 题 · 交卷统一判分</div>
           </div>
         </button>
         <button className="quick-action" onClick={() => go('courses')}>

@@ -5,6 +5,7 @@ import { db, startRound, startKnowledgePointRound, submitAnswer, finishRound, RO
 import { levelQuestions } from '../db/adventure'
 import { QUESTION_TYPE_LABELS, type Question, type Round } from '../db/types'
 import { explainQuestion } from '../lib/ai'
+import { loadPrefs, playTone } from '../lib/prefs'
 import { inferKnowledgePoint } from './WeakAnalysisPage'
 
 interface Props {
@@ -144,6 +145,39 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // 来自全局搜索的「答这道题」：直接为本道题开一轮（同样写答题历史与错题本）
+  useEffect(() => {
+    let cancelled = false
+    const run = async () => {
+      let req: { courseId: string; questionId: string } | null = null
+      try {
+        const raw = sessionStorage.getItem('gk-single-question')
+        if (raw) { sessionStorage.removeItem('gk-single-question'); req = JSON.parse(raw) }
+      } catch { req = null }
+      if (!req || cancelled) return
+      setStartError('')
+      setStarting(true)
+      try {
+        const now = Date.now()
+        const round: Round = { id: `round_${now.toString(36)}`, courseId: req.courseId, mode: 'normal', questionIds: [req.questionId], status: 'in_progress', startedAt: now }
+        await db.rounds.add(round)
+        setCourseId(req.courseId)
+        onCourseChange?.(req.courseId)
+        setMode('normal')
+        setRound(round)
+        setIdx(0)
+        setNotice('来自题目搜索：单题练习（作答同样计入答题历史与错题本）')
+      } catch (e) {
+        setStartError(e instanceof Error ? e.message : '开始失败')
+      } finally {
+        setStarting(false)
+      }
+    }
+    void run()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   if (round) {
     return (
       <RoundView
@@ -272,6 +306,14 @@ function RoundView({
   const [aiText, setAiText] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState('')
+  /** 暂停状态：暂停时隐藏题目并保留已选答案，继续后恢复（不丢答案） */
+  const [paused, setPaused] = useState(false)
+  /** 题目区字号（设置页可调）由 --q-font-scale 控制，这里保留一个快捷缩放按钮 */
+  const cycleFont = () => {
+    const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--q-font-scale')) || 1
+    const next = cur >= 1.3 ? 0.95 : Math.min(1.35, +(cur + 0.15).toFixed(2))
+    document.documentElement.style.setProperty('--q-font-scale', String(next))
+  }
   /** 简答/填空：已输入的文字作答 */
   const [typed, setTyped] = useState('')
   /** 简答/填空：已提交作答，正对照参考答案自评 */
@@ -391,6 +433,7 @@ function RoundView({
       const userAnswer = selected.join('')
       const r = await submitAnswer({ roundId: round.id, courseId: round.courseId, questionId: q.id, userAnswer })
       setResult(r.result)
+      if (loadPrefs().sounds) playTone(r.result === 'correct' ? 'correct' : r.result === 'wrong' ? 'wrong' : 'reward')
     } catch (e) {
       setError(e instanceof Error ? e.message : '提交失败')
     } finally {
@@ -407,6 +450,7 @@ function RoundView({
       const r = await submitAnswer({ roundId: round.id, courseId: round.courseId, questionId: q.id, userAnswer: typed.trim(), selfGrade: grade })
       setGrading(null)
       setResult(r.result)
+      if (loadPrefs().sounds) playTone(r.result === 'correct' ? 'correct' : 'wrong')
     } catch (e) {
       setError(e instanceof Error ? e.message : '提交失败')
     } finally {
@@ -440,6 +484,22 @@ function RoundView({
         </div>
         <RoundTimer startedAt={startedAt.current} />
       </div>
+      <div className="q-toolbar">
+        <button className="btn btn-secondary btn-sm" onClick={cycleFont} title="切换题目字号">A± 字号</button>
+        {paused ? (
+          <button className="btn btn-primary btn-sm" onClick={() => setPaused(false)}>继续答题</button>
+        ) : (
+          <button className="btn btn-secondary btn-sm" onClick={() => setPaused(true)} disabled={result !== null || grading !== null}>暂停一下</button>
+        )}
+      </div>
+      {paused && (
+        <div className="card q-paused" role="status">
+          <div style={{ fontSize: 30 }}>⏸️</div>
+          <div style={{ fontWeight: 800, fontSize: 16 }}>已暂停</div>
+          <p className="permission-hint">已选答案和已输入的内容都保留着，点「继续答题」接着做。</p>
+          <button className="btn btn-primary btn-sm" onClick={() => setPaused(false)}>继续答题</button>
+        </div>
+      )}
       <div className="progress" aria-label={`已完成 ${doneCount} / ${total}`}>
         <div className="progress-bar" style={{ width: `${total ? (doneCount / total) * 100 : 0}%` }} />
       </div>
@@ -449,7 +509,7 @@ function RoundView({
         {round.mode === 'wrong' ? '错题模式' : '随机抽题'} · 已答 {doneCount} · 正确 {correctCount}
       </div>
 
-      <div className="q-card" style={{ marginTop: 12 }}>
+      <div className="q-card" style={{ marginTop: 12, display: paused ? 'none' : undefined }}>
         <div className="q-head">
           <span className="chip blue">{QUESTION_TYPE_LABELS[q.type]}</span>
           {pending && <span className="chip orange"><AlertTriangle size={12} /> 答案待核实</span>}
@@ -567,7 +627,7 @@ function RoundView({
       </div>
 
       {/* 翻页 */}
-      <div className="nav-row">
+      <div className="nav-row" style={{ display: paused ? 'none' : undefined }}>
         <button className="btn btn-secondary" disabled={idx === 0} onClick={() => setIdx(idx - 1)}>
           <ChevronLeft size={18} /> 上一题
         </button>

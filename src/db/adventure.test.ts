@@ -24,7 +24,7 @@ import {
 } from './adventure'
 import { RARITY_LABELS, DAILY_CHALLENGE_SIZE, petStageOf, PET_DAILY_EXP_CAP } from './adventure-types'
 
-const T = () => [appDb.courses, appDb.questions, appDb.wrongQuestions, appDb.answerHistory, appDb.rounds, appDb.exams, appDb.verifications, appDb.platformAnswers, appDb.rewardDays, appDb.rewardLedger, appDb.rewardAchievements, appDb.pets, appDb.chests, appDb.challenges, appDb.mapProgress, appDb.adventureMeta, appDb.questionEdits, appDb.userFeedback, appDb.lookups, appDb.qualityMeta, appDb.meta] as any
+const T = () => [appDb.courses, appDb.questions, appDb.wrongQuestions, appDb.answerHistory, appDb.rounds, appDb.exams, appDb.verifications, appDb.platformAnswers, appDb.rewardDays, appDb.rewardLedger, appDb.rewardAchievements, appDb.pets, appDb.chests, appDb.challenges, appDb.mapProgress, appDb.adventureMeta, appDb.questionEdits, appDb.userFeedback, appDb.lookups, appDb.qualityMeta, appDb.appMeta, appDb.meta] as any
 
 async function reset() {
   const t = T()
@@ -568,7 +568,7 @@ describe('v5 升级兼容与备份', () => {
     await appDb.rewardLedger.add({ id: 'pt_b', date, at: Date.now(), type: 'adjust', delta: 200, note: 't', balanceAfter: 200 })
     await buyDressItem('bg-sakura')
     const backup = await exportAll()
-    expect(backup.version).toBe(6)
+    expect(backup.version).toBe(7)
     expect(backup.pets?.length).toBe(1)
     expect(backup.chests?.length).toBe(1)
     expect(backup.challenges?.length).toBe(1)

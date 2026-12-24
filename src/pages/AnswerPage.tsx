@@ -6,6 +6,8 @@ import { levelQuestions } from '../db/adventure'
 import { QUESTION_TYPE_LABELS, type Question, type Round } from '../db/types'
 import { explainQuestion } from '../lib/ai'
 import { loadPrefs, playTone } from '../lib/prefs'
+import { FeedbackSheet } from '../components/FeedbackSheet'
+import { QUALITY_LABELS } from '../db/quality-types'
 import { inferKnowledgePoint } from './WeakAnalysisPage'
 
 interface Props {
@@ -308,6 +310,7 @@ function RoundView({
   const [aiError, setAiError] = useState('')
   /** 暂停状态：暂停时隐藏题目并保留已选答案，继续后恢复（不丢答案） */
   const [paused, setPaused] = useState(false)
+  const [fbOpen, setFbOpen] = useState(false)
   /** 题目区字号（设置页可调）由 --q-font-scale 控制，这里保留一个快捷缩放按钮 */
   const cycleFont = () => {
     const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--q-font-scale')) || 1
@@ -470,7 +473,7 @@ function RoundView({
         })
 
   const correctKeys = q.type === 'judge' ? [q.correctAnswer] : (q.correctAnswer.match(/[A-H]/g) ?? [])
-  const pending = q.verificationStatus === 'unverified' || !q.correctAnswer.trim()
+  const pending = q.verificationStatus === 'unverified' || !q.correctAnswer.trim() || q.qualityStatus === 'pending-verify'
 
   return (
     <div className="page">
@@ -519,6 +522,23 @@ function RoundView({
             </span>
           )}
         </div>
+        {q.qualityStatus && q.qualityStatus !== 'normal' && q.qualityStatus !== 'manual-ok' && (
+          <div className="q-quality-note" role="note">
+            <AlertTriangle size={15} />
+            <span>
+              <b>{QUALITY_LABELS[q.qualityStatus]}：</b>
+              {q.qualityStatus === 'pending-verify'
+                ? '这道题的答案暂未核实，作答不计入正确率，也不会自动判分。'
+                : q.qualityStatus === 'options-abnormal'
+                  ? '这道题的选项内容可能异常（内容缺失或重复），请到题库质量管理里查看修复建议。'
+                  : q.qualityStatus === 'stem-abnormal'
+                    ? '这道题的题干可能异常，请到题库质量管理里查看修复建议。'
+                    : q.qualityStatus === 'answer-abnormal'
+                      ? '这道题的标准答案可能异常，作答结果仅供参考。'
+                      : '这道题曾被用户反馈或检测到问题，请留意。'}
+            </span>
+          </div>
+        )}
         <h2 className="q-content">{q.content}</h2>
 
         {isTextType ? (
@@ -565,6 +585,11 @@ function RoundView({
         {q.type === 'multiple' && result === null && (
           <p className="permission-hint">多选题：可选择多个选项，选全且不选错才算答对。</p>
         )}
+
+        <div className="q-fb-row">
+          <button type="button" className="q-fb-btn" onClick={() => setFbOpen(true)} aria-label="反馈题目问题">题目有问题？</button>
+        </div>
+        {fbOpen && <FeedbackSheet question={q} onClose={() => setFbOpen(false)} />}
 
         {error && <div className="form-error" style={{ marginTop: 10 }} role="alert">{error}</div>}
 

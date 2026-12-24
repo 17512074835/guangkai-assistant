@@ -190,12 +190,18 @@ function RoundView({
   const [aiText, setAiText] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState('')
+  /** 简答/填空：已输入的文字作答 */
+  const [typed, setTyped] = useState('')
+  /** 简答/填空：已提交作答，正对照参考答案自评 */
+  const [grading, setGrading] = useState<'correct' | 'wrong' | null>(null)
   const startedAt = useRef(round.startedAt)
 
   useEffect(() => {
     setAiText('')
     setAiError('')
     setAiLoading(false)
+    setGrading(null)
+    setTyped('')
   }, [qid])
 
   const askAi = async () => {
@@ -231,10 +237,14 @@ function RoundView({
     const prev = histMap.get(qid)
     if (prev) {
       setSelected(prev.userAnswer.split(''))
+      setTyped(prev.userAnswer)
       setResult(prev.pending ? 'pending' : prev.isCorrect ? 'correct' : 'wrong')
+      setGrading(null)
     } else {
       setSelected([])
+      setTyped('')
       setResult(null)
+      setGrading(null)
     }
     setError('')
   }, [qid, histMap])
@@ -261,7 +271,33 @@ function RoundView({
     }
   }
 
+  const isTextType = q.type === 'short' || q.type === 'fill'
+
   const submit = async () => {
+    if (isTextType) {
+      // 简答/填空：直接记录作答；若题目有参考答案且未标待核实，进入自评环节
+      if (!typed.trim()) {
+        setError('请先写下你的答案')
+        return
+      }
+      if (submitting) return
+      setSubmitting(true)
+      setError('')
+      try {
+        if (q.verificationStatus !== 'unverified' && q.correctAnswer.trim()) {
+          setGrading('wrong') // 先占位，等待用户选择；未选择前不落判分记录
+          setResult(null)
+        } else {
+          const r = await submitAnswer({ roundId: round.id, courseId: round.courseId, questionId: q.id, userAnswer: typed.trim() })
+          setResult(r.result)
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : '提交失败')
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
     if (selected.length === 0) {
       setError(q.type === 'judge' ? '请选择对或错' : '请先选择答案')
       return
@@ -272,6 +308,22 @@ function RoundView({
     try {
       const userAnswer = selected.join('')
       const r = await submitAnswer({ roundId: round.id, courseId: round.courseId, questionId: q.id, userAnswer })
+      setResult(r.result)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '提交失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  /** 简答/填空自评：按用户选择的「答对了/答错了」落判定并写入记录 */
+  const gradeSelf = async (grade: 'correct' | 'wrong') => {
+    if (submitting) return
+    setSubmitting(true)
+    setError('')
+    try {
+      const r = await submitAnswer({ roundId: round.id, courseId: round.courseId, questionId: q.id, userAnswer: typed.trim(), selfGrade: grade })
+      setGrading(null)
       setResult(r.result)
     } catch (e) {
       setError(e instanceof Error ? e.message : '提交失败')
@@ -327,29 +379,46 @@ function RoundView({
         </div>
         <h2 className="q-content">{q.content}</h2>
 
-        <div className="q-options" role={q.type === 'multiple' ? 'group' : 'radiogroup'} aria-label="选项">
-          {optionList.map((o) => {
-            const isSel = selected.includes(o.key)
-            const isRight = result !== null && correctKeys.includes(o.key)
-            const isWrongSel = result === 'wrong' && isSel && !correctKeys.includes(o.key)
-            const cls = ['option', isSel ? 'selected' : '', result !== null && isRight ? 'right' : '', isWrongSel ? 'wrong' : ''].join(' ').trim()
-            return (
-              <button
-                key={o.key}
-                type="button"
-                className={cls}
-                onClick={() => toggle(o.key)}
-                disabled={result !== null}
-                aria-pressed={isSel}
-              >
-                <span className="opt-mark">{o.label}</span>
-                <span className="opt-text">{o.text}</span>
-                {result !== null && isRight && <CheckCircle2 size={19} className="opt-icon right" />}
-                {isWrongSel && <XCircle size={19} className="opt-icon wrong" />}
-              </button>
-            )
-          })}
-        </div>
+        {isTextType ? (
+          <div className="text-answer">
+            <textarea
+              className="textarea"
+              rows={3}
+              placeholder={q.type === 'fill' ? '在此填写答案' : '在此写下你的答案（可先自己作答，再对照参考答案）'}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              disabled={result !== null || grading !== null}
+              aria-label="你的答案"
+            />
+            <div className="permission-hint">
+              简答题 / 填空题按你的参考要点人工对照参考答案自评，系统不自动判分。
+            </div>
+          </div>
+        ) : (
+          <div className="q-options" role={q.type === 'multiple' ? 'group' : 'radiogroup'} aria-label="选项">
+            {optionList.map((o) => {
+              const isSel = selected.includes(o.key)
+              const isRight = result !== null && correctKeys.includes(o.key)
+              const isWrongSel = result === 'wrong' && isSel && !correctKeys.includes(o.key)
+              const cls = ['option', isSel ? 'selected' : '', result !== null && isRight ? 'right' : '', isWrongSel ? 'wrong' : ''].join(' ').trim()
+              return (
+                <button
+                  key={o.key}
+                  type="button"
+                  className={cls}
+                  onClick={() => toggle(o.key)}
+                  disabled={result !== null}
+                  aria-pressed={isSel}
+                >
+                  <span className="opt-mark">{o.label}</span>
+                  <span className="opt-text">{o.text}</span>
+                  {result !== null && isRight && <CheckCircle2 size={19} className="opt-icon right" />}
+                  {isWrongSel && <XCircle size={19} className="opt-icon wrong" />}
+                </button>
+              )
+            })}
+          </div>
+        )}
 
         {q.type === 'multiple' && result === null && (
           <p className="permission-hint">多选题：可选择多个选项，选全且不选错才算答对。</p>
@@ -357,8 +426,29 @@ function RoundView({
 
         {error && <div className="form-error" style={{ marginTop: 10 }} role="alert">{error}</div>}
 
-        {result === null ? (
-          <button className="btn btn-primary btn-block" style={{ marginTop: 14 }} onClick={submit} disabled={selected.length === 0 || submitting}>
+        {grading !== null ? (
+          <div className="result-box pending" role="status">
+            <div className="result-title"><AlertTriangle size={20} /> 对照参考答案，自评这道题</div>
+            <div className="result-exp" style={{ whiteSpace: 'pre-wrap' }}>
+              <span className="result-exp-label">你的答案</span>
+              {typed}
+            </div>
+            <div className="result-exp" style={{ whiteSpace: 'pre-wrap' }}>
+              <span className="result-exp-label">参考答案</span>
+              {q.correctAnswer}
+            </div>
+            <div className="sheet-actions" style={{ marginTop: 12 }}>
+              <button className="btn btn-danger" onClick={() => gradeSelf('wrong')} disabled={submitting}>
+                <XCircle size={16} /> 答错了
+              </button>
+              <button className="btn btn-primary" onClick={() => gradeSelf('correct')} disabled={submitting}>
+                <CheckCircle2 size={16} /> 答对了
+              </button>
+            </div>
+            <p className="permission-hint" style={{ marginTop: 8 }}>自评结果会计入正确率，答错会自动进错题本。</p>
+          </div>
+        ) : result === null ? (
+          <button className="btn btn-primary btn-block" style={{ marginTop: 14 }} onClick={submit} disabled={(isTextType ? !typed.trim() : selected.length === 0) || submitting}>
             {submitting ? '提交中…' : '提交答案'}
           </button>
         ) : (
@@ -367,7 +457,7 @@ function RoundView({
               {result === 'correct' ? <><CheckCircle2 size={20} /> 回答正确</> : result === 'wrong' ? <><XCircle size={20} /> 回答错误</> : <><AlertTriangle size={20} /> 已作答，答案待核实（不判分）</>}
             </div>
             <div className="result-line">
-              正确答案：<b>{q.type === 'judge' ? q.correctAnswer : formatAnswer(q.type, q.correctAnswer, q.options)}</b>
+              {isTextType ? '参考答案：' : '正确答案：'}<b>{isTextType ? (q.correctAnswer || '（暂无参考答案）') : q.type === 'judge' ? q.correctAnswer : formatAnswer(q.type, q.correctAnswer, q.options)}</b>
             </div>
             {q.explanation && (
               <div className="result-exp">

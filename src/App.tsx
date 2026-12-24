@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Home, BookOpen, Sparkles, BookX, User } from 'lucide-react'
+import { Home, BookOpen, Sparkles, BookX, User, Search, BarChart3, Settings } from 'lucide-react'
 import { db, importBackup } from './db'
 import { HomePage } from './pages/HomePage'
 import { CoursesPage } from './pages/CoursesPage'
@@ -14,8 +14,14 @@ import { RewardsPage } from './components/Rewards'
 import { AdventureHome, PetPage, ChallengePage } from './pages/AdventurePages'
 import { AdventureMapPage, MedalsPage, DressPage, AiPartnerPage, YearReportPage } from './pages/AdventureMorePages'
 import type { AdventureSub } from './pages/AdventurePages'
+import { lazy, Suspense } from 'react'
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const StatsPage = lazy(() => import('./pages/StatsPage').then((m) => ({ default: m.StatsPage })))
+const SearchPage = lazy(() => import('./pages/SearchPage').then((m) => ({ default: m.SearchPage })))
+import { APP_VERSION } from './version'
+import { loadPrefs, savePrefs, normalizePrefs, applyPrefs, resolveDark, systemDark, type Prefs } from './lib/prefs'
 
-export type Tab = 'home' | 'courses' | 'answer' | 'wrong' | 'me' | 'exam' | 'weak' | 'rewards' | 'adventure'
+export type Tab = 'home' | 'courses' | 'answer' | 'wrong' | 'me' | 'exam' | 'weak' | 'rewards' | 'adventure' | 'settings' | 'stats' | 'search'
 
 const NAV: { tab: Tab; label: string; icon: typeof Home }[] = [
   { tab: 'home', label: '首页', icon: Home },
@@ -23,6 +29,13 @@ const NAV: { tab: Tab; label: string; icon: typeof Home }[] = [
   { tab: 'answer', label: '开始刷题', icon: Sparkles },
   { tab: 'wrong', label: '错题本', icon: BookX },
   { tab: 'me', label: '我的', icon: User },
+]
+
+const DESK_NAV: { tab: Tab; label: string; icon: typeof Home }[] = [
+  ...NAV,
+  { tab: 'search', label: '题目搜索', icon: Search },
+  { tab: 'stats', label: '学习数据', icon: BarChart3 },
+  { tab: 'settings', label: '设置', icon: Settings },
 ]
 
 export default function App() {
@@ -35,17 +48,24 @@ export default function App() {
   const [advSub, setAdvSub] = useState<AdventureSub>('home')
   const [advCourseId, setAdvCourseId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  const [dark, setDark] = useState<boolean>(() => {
-    const saved = localStorage.getItem('gk-theme')
-    if (saved === 'dark') return true
-    if (saved === 'light') return false
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
-  })
+  const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs())
+  const [sysDark, setSysDark] = useState<boolean>(() => systemDark())
+  const dark = resolveDark(prefs, sysDark)
 
+  // 系统主题变化时跟随（仅 theme = system 时有效果）
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    localStorage.setItem('gk-theme', dark ? 'dark' : 'light')
-  }, [dark])
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
+    if (!mq) return
+    const onChange = () => setSysDark(mq.matches)
+    mq.addEventListener?.('change', onChange)
+    return () => mq.removeEventListener?.('change', onChange)
+  }, [])
+
+  // 设置应用到 <html>（主题 / 字号 / 动画 / 行距 / 首页布局 / 宠物开关）
+  useEffect(() => {
+    applyPrefs(prefs, sysDark)
+    savePrefs(prefs)
+  }, [prefs, sysDark])
 
   useEffect(() => {
     if (!toast) return
@@ -82,11 +102,11 @@ export default function App() {
     return () => { cancelled = true }
   }, [])
 
-  const go = (t: Tab, courseId: string | null = null, _section?: string) => {
+  const go = (t: Tab, courseId: any = null, _section?: string) => {
     if (t === 'rewards') { setTab('rewards'); window.scrollTo({ top: 0 }); return }
     if (t === 'adventure') {
       if (typeof courseId === 'string' && courseId) { setAdvSub(courseId as AdventureSub); setAdvCourseId(null) }
-      else if (courseId && typeof courseId === 'object') { setAdvSub((courseId as any).sub ?? 'home'); setAdvCourseId((courseId as any).courseId ?? null) }
+      else if (courseId && typeof courseId === 'object') { setAdvSub(courseId.sub ?? 'home'); setAdvCourseId(courseId.courseId ?? null) }
       setTab('adventure'); window.scrollTo({ top: 0 }); return
     }
     // 「我的奖励」入口：go('me', 'rewards') 直接打开奖励页
@@ -99,10 +119,13 @@ export default function App() {
     window.scrollTo({ top: 0 })
   }
 
+  // 兼容「我的」页里的 dark/setDark（手动切换 = 固定浅色/深色，不再跟随系统）
+  const setDark = (v: boolean) => setPrefs((p) => normalizePrefs({ ...p, theme: v ? 'dark' : 'light' }))
+
   const courseCount = useLiveQuery(() => db.courses.count(), [], 0)
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${tab === 'adventure' ? 'adv-mode' : ''}`} data-adv={tab === 'adventure' ? 'on' : 'off'}>
       <aside className="side-nav">
         <div className="side-brand">
           <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" />
@@ -112,7 +135,7 @@ export default function App() {
           </div>
         </div>
         <nav>
-          {NAV.map((n) => (
+          {DESK_NAV.map((n) => (
             <button
               key={n.tab}
               className={tab === n.tab ? 'active' : ''}
@@ -124,14 +147,15 @@ export default function App() {
           ))}
         </nav>
         <div className="side-foot">
-          v0.9.0
+          v{APP_VERSION}
           <br />
           共 {courseCount} 门课程 · 数据保存在本机
         </div>
       </aside>
 
       <div className="main-area">
-        {tab === 'home' && <HomePage go={go} />}
+        <div key={tab} className="tab-transition">
+        {tab === 'home' && <HomePage go={go} prefs={prefs} notify={notify} />}
         {tab === 'courses' &&
           (selectedCourseId ? (
             <CourseDetailPage
@@ -166,6 +190,9 @@ export default function App() {
         )}
         {tab === 'me' && <MePage dark={dark} setDark={setDark} notify={notify} go={go} />}
         {tab === 'rewards' && <RewardsPage onBack={() => go('home')} />}
+        {tab === 'settings' && <Suspense fallback={<div className="page"><div className="card muted center">加载设置…</div></div>}><SettingsPage onBack={() => go('home')} notify={notify} /></Suspense>}
+        {tab === 'stats' && <Suspense fallback={<div className="page"><div className="card muted center">正在统计…</div></div>}><StatsPage onBack={() => go('home')} go={go} /></Suspense>}
+        {tab === 'search' && <Suspense fallback={<div className="page"><div className="card muted center">加载搜索…</div></div>}><SearchPage onBack={() => go('home')} go={go} /></Suspense>}
         {tab === 'adventure' && (
           advSub === 'pet' ? <PetPage onBack={() => go('adventure', 'home')} /> :
           advSub === 'challenge' ? <ChallengePage onBack={() => go('adventure', 'home')} /> :
@@ -182,6 +209,7 @@ export default function App() {
           advSub === 'report' ? <YearReportPage onBack={() => go('adventure', 'home')} /> :
           <AdventureHome go={go} />
         )}
+        </div>
 
         <nav className="tabbar" aria-label="主导航">
           {NAV.map((n) => (

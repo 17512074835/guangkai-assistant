@@ -2,8 +2,8 @@
 import { db, newId } from './index'
 import { localDateStr, getRewardSummary, computeStreak } from './reward'
 import {
-  MEDALS, RARITY_LABELS, PET_STAGES, PET_SPECIES, PET_SKINS, petStageOf, PET_DAILY_EXP_CAP,
-  PET_EXP_PER_ANSWER, PET_EXP_PER_REVIEW, PET_EXP_PER_CHECKIN, PET_INTERACTIONS,
+  MEDALS, RARITY_LABELS, PET_STAGES, PET_SPECIES, PET_SKINS, PET_ART_SPECIES, defaultArtOf, petStageOf, PET_DAILY_EXP_CAP,
+  PET_EXP_PER_ANSWER, PET_EXP_PER_REVIEW, PET_EXP_PER_CHECKIN, PET_INTERACTIONS, PET_EXPRESSIONS, PET_ACTION_BY_INTERACTION,
   CHEST_REWARDS, CHEST_REQUIRED_ANSWERS, DRESS_ITEMS, DEFAULT_DRESS, DAILY_CHALLENGE_SIZE,
   DAILY_CHALLENGE_SECONDS, DAILY_CHALLENGE_REWARD_POINTS, COURSE_MEDAL_PREFIX,
   seededShuffle, hashSeed, AI_ROLE_PROMPTS, AI_ROLE_LABELS, AI_SYSTEM_NOTE, DRESS_SLOT_LABELS,
@@ -64,6 +64,10 @@ export interface PetView {
   pet: PetState
   speciesName: string
   emoji: string
+  /** v1.2.2 当前展示的卡通形象 id（cat/dog/rabbit/fox/bear/dragon 或历史形象） */
+  artSpecies: string
+  /** v1.2.2 自定义上传/手绘图片 dataURL */
+  customArt?: string
   stage: { stage: number; name: string; minExp: number; next: { name: string; minExp: number } | null; progress: number }
   /** 长时间不学习（超过 3 天没有成长）→ 想念用户；不死亡不掉级 */
   mood: 'miss-you' | 'happy' | 'normal'
@@ -89,7 +93,8 @@ export async function getPetView(now: number = Date.now()): Promise<PetView> {
   const st = petStageOf(pet.exp)
   // 阶段解锁：到青年解锁小蛟龙、到成年解锁小凤凰
   return {
-    pet, speciesName: sp.name, emoji: sp.emoji, stage: st, mood: mood.mood, moodText: mood.text,
+    pet, speciesName: sp.name, emoji: sp.emoji, artSpecies: pet.artSpecies ?? defaultArtOf(pet.species), customArt: pet.customArt,
+    stage: st, mood: mood.mood, moodText: mood.text,
     availableSkins: PET_SKINS, unlockedSpecies: ['mochi', 'jiaolong', 'fenghuang'], interactionLog: [],
   }
 }
@@ -102,6 +107,33 @@ export async function renamePet(name: string): Promise<PetState> {
   const updated = { ...pet, name: n }
   await db.pets.put(updated)
   return updated
+}
+
+/** v1.2.2 更换宠物卡通形象（仅外观；等级、经验、阶段、物种进度一律不动） */
+export async function setPetArt(artSpecies: string): Promise<PetState> {
+  const pet = await ensurePet()
+  const id = (artSpecies || '').trim()
+  if (!id) throw new Error('请选择宠物形象')
+  const allowed = new Set<string>([...PET_ART_SPECIES.map((s) => s.id), 'mochi', 'jiaolong', 'fenghuang'])
+  if (!allowed.has(id)) throw new Error('未知的宠物形象')
+  const updated: PetState = { ...pet, artSpecies: id }
+  await db.pets.put(updated)
+  return updated
+}
+
+/** v1.2.2 上传/手绘自定义宠物图片（dataURL，≤ 1.5MB 字符）；传 null 清除自定义图，回到卡通形象 */
+export async function setPetCustomArt(dataUrl: string | null): Promise<PetState> {
+  const pet = await ensurePet()
+  if (dataUrl && dataUrl.length > 1_600_000) throw new Error('图片太大了，请换一张小一点的（建议 512px 以内）')
+  if (dataUrl && !/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl)) throw new Error('图片格式不支持')
+  const updated: PetState = { ...pet, customArt: dataUrl ?? undefined }
+  await db.pets.put(updated)
+  return updated
+}
+
+/** 宠物当前形象（供备份/展示用） */
+export function petArtOf(pet: PetState): { artSpecies: string; customArt?: string } {
+  return { artSpecies: pet.artSpecies ?? defaultArtOf(pet.species), customArt: pet.customArt }
 }
 
 /** 切换宠物种类（小蛟龙需青年阶段，小凤凰需累计 300 积分） */
@@ -916,7 +948,7 @@ export async function buildYearReport(year: number = new Date().getFullYear()): 
   return {
     year, generatedAt: Date.now(), totalAnswers: distinctQ.size, totalDays: studyDates.size, bestCourse, weakestPoint,
     trend, medals, level: { name: rewardSummary.level.name, points: rewardSummary.totalPoints }, totalPoints: rewardSummary.totalPoints,
-    pet: pet && petStage ? { name: pet.name, emoji: PET_SPECIES[pet.species].emoji, stage: petStage.name, exp: pet.exp } : null,
+    pet: pet && petStage ? { name: pet.name, emoji: PET_SPECIES[pet.species].emoji, artSpecies: pet.artSpecies ?? defaultArtOf(pet.species), customArt: pet.customArt, stage: petStage.name, exp: pet.exp } : null,
     totalCheckins: days.filter((d) => d.date.startsWith(String(year)) && d.checkedInAt).length,
     streak: computeStreak(days.filter((d) => d.checkedInAt).map((d) => d.date), localDateStr()),
   }
@@ -995,7 +1027,7 @@ function wrapText(g: CanvasRenderingContext2D, text: string, x: number, y: numbe
 // ================= 供 UI 使用的常量再导出 =================
 
 export {
-  MEDALS, RARITY_LABELS, PET_STAGES, PET_SPECIES, PET_SKINS, PET_INTERACTIONS, CHEST_REWARDS, CHEST_REQUIRED_ANSWERS,
+  MEDALS, RARITY_LABELS, PET_STAGES, PET_SPECIES, PET_SKINS, PET_ART_SPECIES, defaultArtOf, PET_INTERACTIONS, PET_EXPRESSIONS, PET_ACTION_BY_INTERACTION, CHEST_REWARDS, CHEST_REQUIRED_ANSWERS,
   DRESS_ITEMS, DAILY_CHALLENGE_SIZE, DAILY_CHALLENGE_SECONDS, DAILY_CHALLENGE_REWARD_POINTS, AI_ROLE_PROMPTS, AI_ROLE_LABELS, DRESS_SLOT_LABELS,
 }
 export type { PetState, PetSpecies, ChestRecord, ChestReward, ChestRewardDef, DailyChallenge, MapLevelState, CourseMapState, DressProfile, DressItem, AiPartner, AiRole, AiMessage, YearReport }

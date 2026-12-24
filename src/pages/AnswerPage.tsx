@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CheckCircle2, XCircle, ChevronLeft, ChevronRight, RotateCcw, Flag, ListChecks, AlertTriangle, Play } from 'lucide-react'
-import { db, startRound, startKnowledgePointRound, submitAnswer, finishRound, ROUND_SIZE, type JudgeResult } from '../db'
+import { db, startRound, startKnowledgePointRound, submitAnswer, finishRound, ROUND_SIZE, shuffle, type JudgeResult } from '../db'
+import { levelQuestions } from '../db/adventure'
 import { QUESTION_TYPE_LABELS, type Question, type Round } from '../db/types'
 import { explainQuestion } from '../lib/ai'
 import { inferKnowledgePoint } from './WeakAnalysisPage'
@@ -102,6 +103,46 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
     void run()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kpRequest])
+
+  // 来自冒险地图关卡：读取 sessionStorage 中的关卡请求，按该关卡的题开一轮（不修改成绩数据）
+  useEffect(() => {
+    let cancelled = false
+    const run = async () => {
+      let req: { courseId: string; levelKey: string } | null = null
+      try {
+        const raw = sessionStorage.getItem('gk-adv-level')
+        if (raw) { sessionStorage.removeItem('gk-adv-level'); req = JSON.parse(raw) }
+      } catch { req = null }
+      if (!req || cancelled) return
+      setStartError('')
+      setStarting(true)
+      try {
+        const ids = await levelQuestions(req.courseId, req.levelKey)
+        if (!ids.length) { setStartError('这个关卡暂时没有可用的题目。'); return }
+        // 优先未答对的题
+        const history = await db.answerHistory.where('courseId').equals(req.courseId).toArray()
+        const correct = new Set(history.filter((a) => !a.pending && a.isCorrect).map((a) => a.questionId))
+        const shuffled = shuffle(ids)
+        const ordered = [...shuffled.filter((id) => !correct.has(id)), ...shuffled.filter((id) => correct.has(id))]
+        const now = Date.now()
+        const round: Round = { id: `round_${now.toString(36)}`, courseId: req.courseId, mode: 'normal', questionIds: ordered.slice(0, ROUND_SIZE), status: 'in_progress', startedAt: now }
+        await db.rounds.add(round)
+        setCourseId(req.courseId)
+        onCourseChange?.(req.courseId)
+        setMode('normal')
+        setRound(round)
+        setIdx(0)
+        setNotice(`冒险关卡「${req.levelKey.replace('kp:', '').replace('wrong', '错题挑战').replace('hard', '困难关').replace('final', '最终挑战')}」· 共 ${ids.length} 题，本轮 ${round.questionIds.length} 道（未答对的优先）`)
+      } catch (e) {
+        setStartError(e instanceof Error ? e.message : '开始失败')
+      } finally {
+        setStarting(false)
+      }
+    }
+    void run()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   if (round) {
     return (

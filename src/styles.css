@@ -1463,3 +1463,13 @@ button.stat-card:active {
 .bookmarklet-box summary::-webkit-details-marker { display: none; }
 .bookmarklet-box summary::before { content: '▸ '; }
 .bookmarklet-box[open] summary::before { content: '▾ '; }
+
+/* ---------- 简答/填空 文字作答 ---------- */
+.text-answer {
+  margin-bottom: 4px;
+}
+.text-answer .textarea {
+  min-height: 96px;
+  font-size: 16px;
+  line-height: 1.6;
+}

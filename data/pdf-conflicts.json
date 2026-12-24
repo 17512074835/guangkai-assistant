@@ -1,0 +1,117 @@
+{
+ "generatedAt": 1798152493744,
+ "conflicts": [
+  {
+   "course": "客户服务管理",
+   "kind": "answer",
+   "questionId": "q_dcecaeca-9646-4a2c-8aa0-46aead15d1d3",
+   "content": "美国经济学家赖克尔德和萨塞发现，当客户忠诚度上升5%时，利润上升的幅度可以达到（ ）。",
+   "existingAnswer": "D 35%～95%",
+   "pdfAnswer": "C 35%-95%",
+   "existingOptions": [
+    "15%～25%",
+    "10%～30%",
+    "20%～30%",
+    "35%～95%"
+   ],
+   "pdfOptions": [
+    "15%-25%",
+    "20%-30%",
+    "35%-95%",
+    "10%-30%"
+   ]
+  },
+  {
+   "course": "客户服务管理",
+   "kind": "answer",
+   "questionId": "q_8a40e20d-4a2f-456b-8a65-8d8fc4fc2b04",
+   "content": "通常情况下，造成窜货需要具备两个条件：一是规模、数量较大；二是（ ）。",
+   "existingAnswer": "B 扰乱原价格体系",
+   "pdfAnswer": "B 价格",
+   "existingOptions": [
+    "中间商品差价",
+    "扰乱原价格体系",
+    "外部经营环境好",
+    "过高的销售目标"
+   ],
+   "pdfOptions": [
+    "中间商品德",
+    "价格",
+    "外部经营环境",
+    "过高的销售目标"
+   ]
+  },
+  {
+   "course": "客户服务管理",
+   "kind": "answer",
+   "questionId": "q_985d020b-292c-4d7b-8b8b-ab73ce20cd38",
+   "content": "划分大客户和普通客户的方法很多，有波士顿矩阵法、模糊判定法、客户分类矩阵图 等。但是，不论哪种划分方法，都遵循一个最基本原则，即（ ）。",
+   "existingAnswer": "B 8020原理",
+   "pdfAnswer": "B 80∶20原理",
+   "existingOptions": [
+    "VIP模式",
+    "80：20原理",
+    "市场领袖作用",
+    "客户的忠诚度"
+   ],
+   "pdfOptions": [
+    "VIP模式",
+    "80∶20原理",
+    "市场领袖作用",
+    "客户的忠诚度"
+   ]
+  },
+  {
+   "course": "电子商务概论",
+   "kind": "answer",
+   "questionId": "q_25c5b6e7-193a-49df-a0fe-963d2de966e7",
+   "content": "下列不属于传统支付方式的是（ ）",
+   "existingAnswer": "B 支付宝",
+   "pdfAnswer": "A 网上支付",
+   "existingOptions": [
+    "现金",
+    "支付宝",
+    "信用卡",
+    "票据"
+   ],
+   "pdfOptions": [
+    "网上支付",
+    "支票支付",
+    "信用卡支付",
+    "现金支付"
+   ]
+  },
+  {
+   "course": "财务管理",
+   "kind": "answer",
+   "questionId": "q_dc2ac89f-a6f5-4594-b123-0e1483fb2d8a",
+   "content": "按照公司治理的一般原则，重大财务决策的管理主体是（ ）",
+   "existingAnswer": "B 董事会",
+   "pdfAnswer": "C 出资者",
+   "existingOptions": [
+    "财务经理",
+    "董事会",
+    "监事会",
+    "财务会计人员"
+   ],
+   "pdfOptions": [
+    "经营者",
+    "财务经理",
+    "出资者",
+    "财务会计人员"
+   ]
+  }
+ ],
+ "stats": {
+  "added": 599,
+  "repaired": 75,
+  "filled": 3,
+  "same": 2427,
+  "answer_conflict": 5,
+  "pdf_missing_keep_existing": 1,
+  "new_courses": 1,
+  "total_questions": 3164,
+  "total_courses": 10,
+  "pdf_parsed": 3157
+ }
+}

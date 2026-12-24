@@ -18,6 +18,8 @@ export type VerificationStatus =
   | 'verified-official'
   | 'cross-checked'
   | 'platform-confirmed'
+  /** 核查后只有一个来源给出该答案（仅供参考，不等同于确认） */
+  | 'single-source'
 
 export interface Course {
   id: string
@@ -37,8 +39,22 @@ export interface Question {
   explanation: string
   source: string
   verificationStatus: VerificationStatus
+  /** 知识点（可选；不填时由薄弱知识点分析自动推断） */
+  knowledgePoint?: string
+  /** 最初录入时的答案（保留原答案） */
+  originalAnswer?: string
+  /** 答案修改历史（人工修改 / 采用核查答案 / 平台答案覆盖） */
+  answerHistory?: AnswerEdit[]
   createdAt: number
   updatedAt: number
+}
+
+export interface AnswerEdit {
+  at: number
+  from: string
+  to: string
+  action: 'manual-edit' | 'adopt-check' | 'adopt-platform'
+  note: string
 }
 
 export interface WrongQuestion {
@@ -49,6 +65,8 @@ export interface WrongQuestion {
   correctAnswer: string
   errorCount: number
   mastered: boolean
+  /** 重点错题收藏 */
+  starred?: boolean
   createdAt: number
   updatedAt: number
 }
@@ -58,6 +76,8 @@ export interface AnswerHistory {
   courseId: string
   questionId: string
   roundId?: string
+  /** 模拟考试 id（模拟考试交卷判分产生的记录） */
+  examId?: string
   userAnswer: string
   correctAnswer: string
   isCorrect: boolean
@@ -78,6 +98,108 @@ export interface Round {
   finishedAt?: number
 }
 
+// ---------------- 模拟考试 ----------------
+
+/** 一道题的作答草稿（考试进行中，交卷前不判分） */
+export interface ExamAnswer {
+  questionId: string
+  /** 选择题：字母集合；判断题：对/错；简答/填空：文字 */
+  answer: string
+  /** 标记不确定 */
+  flagged: boolean
+  updatedAt: number
+}
+
+export interface ExamResultItem {
+  questionId: string
+  answer: string
+  correctAnswer: string
+  /** correct / wrong / pending（未判分：答案待核实，或简答填空待人工自评） */
+  status: 'correct' | 'wrong' | 'pending'
+  /** 简答/填空自评结果（null = 尚未自评） */
+  selfGrade?: 'correct' | 'wrong' | null
+}
+
+export interface Exam {
+  id: string
+  courseId: string
+  title: string
+  /** 考试时长（分钟） */
+  durationMinutes: number
+  questionIds: string[]
+  status: 'in_progress' | 'finished'
+  startedAt: number
+  /** 正式交卷时间 */
+  finishedAt?: number
+  /** 交卷时的实际用时（毫秒）；进行中为 null */
+  elapsedMs?: number
+  /** 作答草稿：questionId → 答案与标记（交卷前不判分） */
+  answers?: Record<string, { answer: string; flagged?: boolean }>
+  /** 交卷后统一判分的明细 */
+  results?: ExamResultItem[]
+}
+
+// ---------------- 答案联网核查 ----------------
+
+/** 核查结论状态（与 Question.verificationStatus 对应，但独立保存，不直接覆盖题目答案） */
+export type CheckVerdict =
+  | 'official'
+  | 'cross'
+  | 'single'
+  | 'disputed'
+  | 'unverified'
+
+export const CHECK_VERDICT_LABELS: Record<CheckVerdict, string> = {
+  official: '官方答案已确认',
+  cross: '多来源交叉验证',
+  single: '单一来源参考',
+  disputed: '答案存在争议',
+  unverified: '暂时无法核实',
+}
+
+export interface CheckSource {
+  title: string
+  url: string
+  /** 来源类型：official / textbook / exam / other */
+  kind: 'official' | 'textbook' | 'exam' | 'other'
+  /** 该来源给出的答案（原样记录） */
+  answer: string
+  /** 来源片段，便于用户核对 */
+  snippet: string
+}
+
+export interface VerificationRecord {
+  id: string
+  /** 同一道题的多次核查按 checkedAt 倒序取最新 */
+  questionId: string
+  courseId: string
+  checkedAt: number
+  verdict: CheckVerdict
+  /** 当时题目的答案（保留原答案） */
+  originalAnswer: string
+  /** 核查结论给出的答案（没有则为空） */
+  suggestedAnswer: string
+  summary: string
+  sources: CheckSource[]
+  /** 核查方式：single / batch */
+  mode: 'single' | 'batch'
+  /** 用户是否已确认采用（平台答案 / 官方答案） */
+  adopted?: boolean
+  adoptedAt?: number
+}
+
+export interface PlatformAnswerRecord {
+  id: string
+  questionId: string
+  courseId: string
+  answer: string
+  /** 截图文件名或说明 */
+  note: string
+  /** 截图数据（仅本机保存；可选） */
+  imageDataUrl?: string
+  addedAt: number
+}
+
 export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   single: '单选题',
   multiple: '多选题',
@@ -87,12 +209,13 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
 }
 
 export const VERIFICATION_LABELS: Record<VerificationStatus, string> = {
-  unverified: '答案待核实',
-  'source-answer': '来源答案',
-  'verified-original': '原题已核实',
-  'verified-official': '官方资料已核实',
+  unverified: '暂时无法核实',
+  'source-answer': '来源答案（未联网核查）',
+  'verified-original': '官方答案已确认',
+  'verified-official': '官方答案已确认',
   'cross-checked': '多来源交叉验证',
   'platform-confirmed': '平台答案已确认',
+  'single-source': '单一来源参考',
 }
 
 export function isAnswerPending(q: Pick<Question, 'correctAnswer' | 'verificationStatus'>): boolean {

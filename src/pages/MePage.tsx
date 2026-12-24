@@ -130,7 +130,7 @@ export function MePage({
     setAiSaved('已清除本机保存的 API Key')
   }
 
-  /** 载入随应用发布的内置题库（手机端首次使用一键获得 8 门课程 2072 题） */
+  /** 载入随应用发布的内置题库（手机端首次使用一键获得全部内置课程与题目） */
   const loadBuiltin = async () => {
     if (builtinBusy) return
     setImportMsg('')
@@ -366,7 +366,7 @@ export function MePage({
           <button className="list-row" onClick={loadBuiltin} disabled={builtinBusy}>
             <span className="icon-badge blue"><Database size={18} /></span>
             <div className="grow">
-              <div className="title">{builtinBusy ? '正在载入内置题库…' : '一键载入内置题库（8 门课 · 2072 题）'}</div>
+              <div className="title">{builtinBusy ? '正在载入内置题库…' : '一键载入内置题库（9 门课 · 2565 题）'}</div>
               <div className="sub">第一次在手机上使用点这里：电子商务、经济学、人力资源、统计、财务管理、市场营销、市场调查、客户服务</div>
             </div>
           </button>

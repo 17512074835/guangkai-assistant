@@ -6,6 +6,7 @@ import {
 import { db, startExam, saveExamAnswers, submitExam, gradeExamText, deleteExam, ROUND_SIZE, type ExamSubmitSummary } from '../db'
 import { QUESTION_TYPE_LABELS, type Exam, type Question } from '../db/types'
 import { explainQuestion } from '../lib/ai'
+import { useUIState } from '../lib/router'
 
 function fmt(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -23,9 +24,9 @@ interface Draft {
 export function ExamPage({ initialCourseId = null }: { initialCourseId?: string | null }) {
   const courses = useLiveQuery(() => db.courses.orderBy('name').toArray(), [], [])
   const allQuestions = useLiveQuery(() => db.questions.toArray(), [], [])
-  const [courseId, setCourseId] = useState<string>(initialCourseId ?? '')
-  const [duration, setDuration] = useState(60)
-  const [count, setCount] = useState(ROUND_SIZE)
+  const [courseId, setCourseId] = useUIState<string>('exam:courseId', initialCourseId ?? '')
+  const [duration, setDuration] = useUIState<number>('exam:duration', 60)
+  const [count, setCount] = useUIState<number>('exam:count', ROUND_SIZE)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState('')
   const [activeExam, setActiveExam] = useState<Exam | null>(null)
@@ -94,7 +95,7 @@ function ExamPick(props: {
   setViewExamId: (id: string | null) => void
 }) {
   const { courses, qCountByCourse, courseId, setCourseId, duration, setDuration, count, setCount } = props
-  const [historyCourse, setHistoryCourse] = useState<string>('')
+  const [historyCourse, setHistoryCourse] = useUIState<string>('exam:historyCourse', '')
   const exams = useLiveQuery(async () => {
     const list = await db.exams.toArray()
     return list.sort((a, b) => b.startedAt - a.startedAt).slice(0, 30)

@@ -1473,3 +1473,66 @@ button.stat-card:active {
   font-size: 16px;
   line-height: 1.6;
 }
+
+/* ---------- 模拟考试 ---------- */
+.exam-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.exam-cell {
+  position: relative;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 4px;
+  border-radius: 8px;
+  border: 0.5px solid var(--separator);
+  background: var(--card);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.exam-cell.done {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+.exam-cell.current {
+  box-shadow: 0 0 0 2px var(--blue);
+  color: var(--text);
+}
+.exam-cell.done.current { color: #fff; }
+.exam-cell.flagged { border-color: var(--orange); }
+.exam-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--orange);
+  border: 1.5px solid var(--card);
+}
+
+/* ---------- 答案核查 ---------- */
+.verify-sources { display: flex; flex-direction: column; gap: 8px; }
+.verify-source {
+  border: 0.5px solid var(--separator);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.verify-source-head { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.verify-title { font-weight: 600; color: var(--text); margin-bottom: 2px; }
+.verify-url {
+  display: block;
+  color: var(--blue);
+  word-break: break-all;
+  font-size: 12px;
+  text-decoration: underline;
+  margin-bottom: 4px;
+}
+.verify-snippet { color: var(--text-secondary); font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }

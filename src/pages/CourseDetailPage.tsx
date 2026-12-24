@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, BookOpen, Pencil, Plus, Upload, FileDown, Search, PencilLine, Trash2 } from 'lucide-react'
+import { ArrowLeft, BookOpen, Pencil, Plus, Upload, FileDown, Search, PencilLine, Trash2, Link2 } from 'lucide-react'
 import { db, addQuestion, deleteQuestion, updateCourse, updateQuestion, findDuplicateQuestion } from '../db'
 import { QUESTION_TYPE_LABELS, VERIFICATION_LABELS, type Question, type QuestionType, type VerificationStatus } from '../db/types'
 import { PdfImportSheet } from '../components/PdfImportSheet'
+import { HtmlImportSheet } from '../components/HtmlImportSheet'
 
 export function CourseDetailPage({
   courseId,
@@ -37,6 +38,7 @@ export function CourseDetailPage({
   const [nameError, setNameError] = useState('')
   const [editingQuestion, setEditingQuestion] = useState<Question | 'new' | null>(null)
   const [importing, setImporting] = useState(false)
+  const [webImporting, setWebImporting] = useState(false)
   const [search, setSearch] = useState('')
 
   useEffect(() => {
@@ -164,6 +166,9 @@ export function CourseDetailPage({
         <button className="btn btn-secondary" onClick={() => setImporting(true)}>
           <Upload size={17} /> 导入 PDF 题库
         </button>
+        <button className="btn btn-secondary" onClick={() => setWebImporting(true)}>
+          <Link2 size={17} /> 网页抓题
+        </button>
       </div>
       <div style={{ marginBottom: 8 }}>
         <button className="btn btn-ghost btn-sm" onClick={exportCourseJson}>
@@ -258,6 +263,17 @@ export function CourseDetailPage({
           onClose={() => setEditingQuestion(null)}
           onSaved={(msg) => {
             setEditingQuestion(null)
+            notify(msg)
+          }}
+        />
+      )}
+
+      {webImporting && (
+        <HtmlImportSheet
+          defaultCourseId={courseId}
+          onClose={() => setWebImporting(false)}
+          onDone={(msg) => {
+            setWebImporting(false)
             notify(msg)
           }}
         />

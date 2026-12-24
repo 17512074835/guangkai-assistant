@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CheckCircle2, XCircle, ChevronLeft, ChevronRight, RotateCcw, Flag, ListChecks, AlertTriangle, Play } from 'lucide-react'
-import { db, startRound, submitAnswer, finishRound, ROUND_SIZE, type JudgeResult } from '../db'
+import { db, startRound, startKnowledgePointRound, submitAnswer, finishRound, ROUND_SIZE, type JudgeResult } from '../db'
 import { QUESTION_TYPE_LABELS, type Question, type Round } from '../db/types'
 import { explainQuestion } from '../lib/ai'
+import { inferKnowledgePoint } from './WeakAnalysisPage'
 
 interface Props {
   initialCourseId?: string | null
   onCourseChange?: (id: string | null) => void
+  /** 来自薄弱知识点分析的专项刷题请求 */
+  kpRequest?: { courseId: string; knowledgePoint: string; seq: number } | null
+  onKpHandled?: () => void
+  /** 打开模拟考试（带上当前所选课程） */
+  onStartExam?: (courseId: string | null) => void
 }
 
 function fmtTime(ms: number): string {
@@ -16,7 +22,7 @@ function fmtTime(ms: number): string {
   return `${m}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function AnswerPage({ initialCourseId = null, onCourseChange }: Props) {
+export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest = null, onKpHandled, onStartExam }: Props) {
   const [courseId, setCourseId] = useState<string | null>(initialCourseId ?? null)
   const [round, setRound] = useState<Round | null>(null)
   const [idx, setIdx] = useState(0)
@@ -24,6 +30,7 @@ export function AnswerPage({ initialCourseId = null, onCourseChange }: Props) {
   const [startError, setStartError] = useState('')
   const [starting, setStarting] = useState(false)
   const [notice, setNotice] = useState('')
+  const handledSeq = useRef(0)
 
   useEffect(() => {
     setCourseId(initialCourseId ?? null)
@@ -66,6 +73,36 @@ export function AnswerPage({ initialCourseId = null, onCourseChange }: Props) {
     }
   }
 
+  // 来自薄弱知识点分析的专项刷题：自动按知识点抽题并进入答题
+  useEffect(() => {
+    if (!kpRequest || handledSeq.current === kpRequest.seq) return
+    handledSeq.current = kpRequest.seq
+    const run = async () => {
+      setStartError('')
+      setStarting(true)
+      try {
+        const { round: r, poolSize } = await startKnowledgePointRound(kpRequest.courseId, kpRequest.knowledgePoint, inferKnowledgePoint)
+        if (r.questionIds.length === 0) {
+          setStartError(`「${kpRequest.knowledgePoint}」下暂时没有题目。`)
+          return
+        }
+        setCourseId(kpRequest.courseId)
+        onCourseChange?.(kpRequest.courseId)
+        setMode('normal')
+        setRound(r)
+        setIdx(0)
+        setNotice(`专项刷题 · 知识点「${kpRequest.knowledgePoint}」· 共 ${poolSize} 题，最多抽 ${ROUND_SIZE} 道`)
+      } catch (e) {
+        setStartError(e instanceof Error ? e.message : '开始失败')
+      } finally {
+        setStarting(false)
+        onKpHandled?.()
+      }
+    }
+    void run()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kpRequest])
+
   if (round) {
     return (
       <RoundView
@@ -86,7 +123,6 @@ export function AnswerPage({ initialCourseId = null, onCourseChange }: Props) {
       />
     )
   }
-
   // ---------- 选择课程 ----------
   return (
     <div className="page">
@@ -148,6 +184,11 @@ export function AnswerPage({ initialCourseId = null, onCourseChange }: Props) {
         >
           <Flag size={17} /> 刷本课错题（{courseId ? counts.wrongPending.get(courseId) ?? 0 : 0}）
         </button>
+        {onStartExam && (
+          <button className="btn btn-secondary" disabled={!courseId} onClick={() => onStartExam(courseId)}>
+            <ListChecks size={17} /> 本课模拟考试
+          </button>
+        )}
       </div>
 
       {(courses ?? []).length === 0 && (

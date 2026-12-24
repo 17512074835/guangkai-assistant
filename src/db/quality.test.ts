@@ -11,7 +11,7 @@ import { normalizeAnswerForType, extractAnswers, analyzeResults, aiReview, conse
 import type { Question } from './types'
 import type { LookupRecord } from './quality-types'
 
-const T = () => [appDb.courses, appDb.questions, appDb.wrongQuestions, appDb.answerHistory, appDb.rounds, appDb.exams, appDb.verifications, appDb.platformAnswers, appDb.rewardDays, appDb.rewardLedger, appDb.rewardAchievements, appDb.pets, appDb.chests, appDb.challenges, appDb.mapProgress, appDb.adventureMeta, appDb.questionEdits, appDb.userFeedback, appDb.lookups, appDb.qualityMeta, appDb.meta] as any
+const T = () => [appDb.courses, appDb.questions, appDb.wrongQuestions, appDb.answerHistory, appDb.rounds, appDb.exams, appDb.verifications, appDb.platformAnswers, appDb.rewardDays, appDb.rewardLedger, appDb.rewardAchievements, appDb.pets, appDb.chests, appDb.challenges, appDb.mapProgress, appDb.adventureMeta, appDb.questionEdits, appDb.userFeedback, appDb.lookups, appDb.qualityMeta, appDb.appMeta, appDb.meta] as any
 
 async function reset() {
   const t = T()
@@ -362,7 +362,7 @@ describe('v6 备份与旧备份兼容', () => {
     await addFeedback({ questionId: q1.id, courseId: c.id, type: 'answer-wrong', content: 'feedback' })
     await saveLookup({ id: 'lk_b', questionId: q1.id, courseId: c.id, at: 2000, query: 'q', provider: 'searxng', verdict: 'single', suggestedAnswer: 'C', summary: 's', sources: [], originalAnswer: 'B', ai: { ran: false, reasoning: '' }, confidence: 'low' })
     const backup = await exportAll()
-    expect(backup.version).toBe(6)
+    expect(backup.version).toBe(7)
     expect(backup.questionEdits?.length).toBe(1)
     expect(backup.userFeedback?.length).toBe(1)
     expect(backup.lookups?.length).toBe(1)

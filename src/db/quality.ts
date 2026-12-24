@@ -278,6 +278,10 @@ export async function adoptSuggestion(input: {
     await db.questionEdits.add(edit)
     if (lookup) await db.lookups.put({ ...lookup, adopted: true, adoptedAt: now })
   })
+  try {
+    const { pushMessage } = await import('./appdata')
+    await pushMessage({ kind: 'review-result', title: '答案审核已通过', body: `已确认采用答案「${ans}」（原答案「${before.correctAnswer || '空'}」已保存，可恢复）`, path: 'me/rewards' })
+  } catch { /* 消息失败不影响写入 */ }
   return { question: updated, edit }
 }
 

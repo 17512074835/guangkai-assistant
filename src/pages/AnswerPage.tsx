@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CheckCircle2, XCircle, ChevronLeft, ChevronRight, RotateCcw, Flag, ListChecks, AlertTriangle, Play } from 'lucide-react'
+import { back } from '../lib/router'
 import { db, startRound, startKnowledgePointRound, submitAnswer, finishRound, ROUND_SIZE, shuffle, type JudgeResult } from '../db'
 import { levelQuestions } from '../db/adventure'
 import { QUESTION_TYPE_LABELS, type Question, type Round } from '../db/types'
@@ -27,7 +28,7 @@ function fmtTime(ms: number): string {
 }
 
 export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest = null, onKpHandled, onStartExam }: Props) {
-  const [courseId, setCourseId] = useState<string | null>(initialCourseId ?? null)
+  const [courseId, setCourseId] = useState<string | null>(initialCourseId ?? (() => { try { return sessionStorage.getItem('gk-last-course') } catch { return null } })())
   const [round, setRound] = useState<Round | null>(null)
   const [idx, setIdx] = useState(0)
   const [mode, setMode] = useState<'normal' | 'wrong'>('normal')
@@ -37,7 +38,9 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
   const handledSeq = useRef(0)
 
   useEffect(() => {
-    setCourseId(initialCourseId ?? null)
+    // 路由带了课程 → 用路由的；否则保留上次选过的课程（sessionStorage 记忆）
+    if (initialCourseId) setCourseId(initialCourseId)
+    else setCourseId((prev) => prev ?? (() => { try { return sessionStorage.getItem('gk-last-course') } catch { return null } })())
   }, [initialCourseId])
 
   const courses = useLiveQuery(() => db.courses.orderBy('name').toArray(), [], [])
@@ -191,6 +194,7 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
           await finishRound(round.id)
           setRound(null)
           setNotice('')
+          back('learn/practice')
         }}
         onRestart={async () => {
           await finishRound(round.id)

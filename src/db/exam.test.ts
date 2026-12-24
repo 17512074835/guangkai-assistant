@@ -8,7 +8,7 @@ import {
 } from './index'
 import type { VerificationRecord } from './types'
 
-const T = () => [appDb.courses, appDb.questions, appDb.wrongQuestions, appDb.answerHistory, appDb.rounds, appDb.exams, appDb.verifications, appDb.platformAnswers] as any
+const T = () => [appDb.courses, appDb.questions, appDb.wrongQuestions, appDb.answerHistory, appDb.rounds, appDb.exams, appDb.verifications, appDb.platformAnswers, appDb.rewardDays, appDb.rewardLedger, appDb.rewardAchievements] as any
 
 async function reset() {
   const t = T()
@@ -223,7 +223,7 @@ describe('备份恢复（含 v3 新数据）', () => {
     const w = (await appDb.wrongQuestions.toArray())[0]
     await toggleWrongStar(w.id)
     const backup = await exportAll()
-    expect(backup.version).toBe(3)
+    expect(backup.version).toBe(4)
     expect(backup.exams?.length).toBe(1)
     expect(backup.verifications?.length).toBe(2) // 平台答案也会写核查历史
     expect(backup.platformAnswers?.length).toBe(1)

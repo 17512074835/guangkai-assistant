@@ -175,7 +175,7 @@ export function MePage({
         throw new InvalidBackupError('文件不是合法的 JSON')
       }
       const r = await importBackup(parsed)
-      const msg = `导入完成：新增课程 ${r.addedCourses} 门（跳过重复 ${r.skippedCourses} 门），新增题目 ${r.addedQuestions} 道（跳过重复 ${r.skippedQuestions} 道）。`
+      const msg = `导入完成：新增课程 ${r.addedCourses} 门（跳过重复 ${r.skippedCourses} 门），新增题目 ${r.addedQuestions} 道（跳过重复 ${r.skippedQuestions} 道），打卡记录 ${r.addedRewardDays} 天、积分流水 ${r.addedRewardLedger} 条、成就 ${r.addedRewardAchievements} 个。`
       setImportMsg(msg)
       notify('备份已导入')
     } catch (e) {
@@ -339,6 +339,17 @@ export function MePage({
         </div>
       </div>
 
+      <div className="section-title">每日打卡与奖励</div>
+      <div className="list">
+        <button className="list-row" onClick={() => go('rewards')}>
+          <span className="icon-badge orange"><Sparkles size={18} /></span>
+          <div className="grow">
+            <div className="title">我的奖励 · 积分 / 等级 / 成就勋章墙</div>
+            <div className="sub">查看积分余额与明细、等级进度、历史签到日历、成就勋章</div>
+          </div>
+        </button>
+      </div>
+
       <div className="section-title">数据备份与恢复</div>
       <div className="list">
         {stats.courses === 0 && (
@@ -354,7 +365,7 @@ export function MePage({
           <span className="icon-badge blue"><Download size={18} /></span>
           <div className="grow">
             <div className="title">导出全部数据（JSON 备份）</div>
-            <div className="sub">课程、题目、错题、答题记录、刷题轮次</div>
+            <div className="sub">课程、题目、错题、答题记录、刷题轮次、模拟考试、核查记录、积分与打卡</div>
           </div>
         </button>
         <label className="list-row" style={{ cursor: 'pointer' }}>
@@ -429,7 +440,7 @@ export function MePage({
           <span className="icon-badge blue"><Info size={18} /></span>
           <div className="grow">
             <div className="title">广开智能答题助手</div>
-            <div className="sub">v0.6.0 · PWA · 数据保存在本机 IndexedDB</div>
+            <div className="sub">v0.7.0 · PWA · 数据保存在本机 IndexedDB</div>
           </div>
         </div>
         <div className="list-row">

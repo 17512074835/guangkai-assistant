@@ -24,6 +24,7 @@ import {
 } from '../db/quality-types'
 import { QUALITY_LABELS } from '../db/quality-types'
 import type { Tab } from '../App'
+import { back, useUIState } from '../lib/router'
 
 void (0 as unknown as ConfirmOutcome)
 void (0 as unknown as LookupOutcome)
@@ -246,7 +247,8 @@ export function ReviewCenterPage({ notify, go, questionId }: Props) {
   const [pending, setPending] = useState<{ lookup: LookupRecord; question: Question }[]>([])
   const [latestMap, setLatestMap] = useState<Record<string, LookupRecord>>({})
   const [candidates, setCandidates] = useState<{ candidate: SearchCandidate; question: Question }[]>([])
-  const [activeId, setActiveId] = useState<string | null>(questionId ?? null)
+  const [activeId, setActiveId] = useUIState<string | null>('review:activeId', questionId ?? null)
+  useEffect(() => { if (questionId) setActiveId(questionId) }, [questionId])
   const [batchBusy, setBatchBusy] = useState(false)
   const [batchDone, setBatchDone] = useState(0)
   const [batchTotal, setBatchTotal] = useState(0)
@@ -305,7 +307,7 @@ export function ReviewCenterPage({ notify, go, questionId }: Props) {
   return (
     <div className="page">
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <button className="back-btn" onClick={() => go('quality', { sub: 'home' })}><ChevronLeft size={18} /> 返回质量管理</button>
+        <button className="back-btn" onClick={() => back()}><ChevronLeft size={18} /> 返回质量管理</button>
         <button className="back-btn" onClick={() => go('home')}><ChevronLeft size={18} /> 首页</button>
       </div>
       <div className="page-header">

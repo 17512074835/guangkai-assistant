@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Search, X, Library, Sparkles, BookX, Download, Star, ChevronRight, Clock, Bell } from 'lucide-react'
 import { db } from '../db'
-import { navigate } from '../lib/router'
+import { navigate, back } from '../lib/router'
 import { useUIState } from '../lib/router'
 import { NAV_PAGES, QUICK_ACTIONS, titleOf, primaryOf } from '../lib/nav'
 import { listFavorites, listRecentVisits } from '../db/appdata'
@@ -82,7 +82,7 @@ export function GlobalSearchPage() {
   return (
     <div className="page gsearch-page">
       <div className="sub-top">
-        <button className="back-btn" onClick={() => (history.length > 1 ? window.history.back() : navigate('home'))}>‹ 返回</button>
+        <button className="back-btn" onClick={() => back()}>‹ 返回</button>
         <div className="grow"><h1>全局搜索</h1><p className="subtitle">课程 · 题目 · 错题 · 知识点 · 功能页面 · 收藏</p></div>
       </div>
       <div className="search-bar">

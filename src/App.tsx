@@ -71,6 +71,23 @@ export default function App() {
     savePrefs(prefs)
   }, [prefs, sysDark])
 
+  /** v1.1：升级后首次启动自动跑一次全量质检（只写质量状态，不改答案/选项/解析），让损坏题从一开始就被隔离 */
+  useEffect(() => {
+    let cancelled = false
+    const run = async () => {
+      try {
+        if (localStorage.getItem('gk-quality-audit-v1')) return
+        const n = await db.questions.count()
+        if (n === 0) return
+        const { runQualityAudit } = await import('./db/quality')
+        if (cancelled) return
+        await runQualityAudit()
+        localStorage.setItem('gk-quality-audit-v1', '1')
+      } catch { /* 质检失败不阻塞使用，可手动在题库质量管理里重跑 */ }
+    }
+    run()
+    return () => { cancelled = true }
+  }, [])
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), 2400)

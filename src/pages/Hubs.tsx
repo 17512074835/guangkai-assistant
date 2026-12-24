@@ -5,7 +5,8 @@ import {
   PawPrint, Map, MapPin, Gift, Zap, Trophy, Shirt, Heart, TrendingUp, BarChart3, Target, CalendarClock, FileBarChart, Medal, Star,
 } from 'lucide-react'
 import { db } from '../db'
-import { navigate } from '../lib/router'
+import { navigate, back } from '../lib/router'
+import { PetFigure } from '../components/PetArt'
 import { useUIState } from '../lib/router'
 
 function HubItem({ icon, title, desc, onClick, badge }: { icon: React.ReactNode; title: string; desc: string; onClick: () => void; badge?: string }) {
@@ -97,7 +98,7 @@ export function AdventureHub() {
       <div className="page-header"><div><h1>冒险</h1><p className="subtitle">宠物 · 地图 · 宝箱 · 挑战 · 勋章 · 装扮</p></div></div>
       {pet && (
         <button className="adv-hub-pet" onClick={() => navigate('adventure/pet')}>
-          <span className="adv-hub-emoji">{pet.emoji}</span>
+          <span className="adv-hub-emoji"><PetFigure artSpecies={pet.artSpecies} species={pet.pet.species} stage={pet.stage.stage} skin={pet.pet.skin} customArt={pet.customArt} size={62} /></span>
           <span className="grow">
             <b>{pet.pet.name} <i className="chip orange">{pet.stage.name}</i></b>
             <small>{pet.moodText} · 经验 {pet.pet.exp}{pet.stage.next ? `/${pet.stage.next.minExp}` : ''}</small>
@@ -214,7 +215,7 @@ export function AdventureMapPicker() {
   const courses = useLiveQuery(() => db.courses.orderBy('name').toArray(), [], [])
   return (
     <div className="page">
-      <div className="sub-top"><button className="back-btn" onClick={() => navigate('adventure')}>‹ 返回</button><div className="grow"><h1>冒险地图</h1><p className="subtitle">选一门课程进入它的知识点关卡地图</p></div></div>
+      <div className="sub-top"><button className="back-btn" onClick={() => back()}>‹ 返回</button><div className="grow"><h1>冒险地图</h1><p className="subtitle">选一门课程进入它的知识点关卡地图</p></div></div>
       <div className="list">
         {(courses ?? []).map((c) => (
           <button key={c.id} className="list-row" onClick={() => navigate('adventure/map', { courseId: c.id })}>

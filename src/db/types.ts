@@ -250,6 +250,12 @@ export type LedgerType =
   | 'streak3'
   | 'streak7'
   | 'streak30'
+  | 'chest'
+  | 'challenge'
+  | 'map'
+  | 'medal'
+  | 'dress'
+  | 'adjust'
 
 /** 积分明细（每一笔积分变化都有记录，永久保留） */
 export interface RewardLedgerEntry {

@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie'
 import type {
   AnswerEdit, AnswerHistory, AchievementRecord, Course, Exam, ExamResultItem, PlatformAnswerRecord, Question, RewardDay, RewardLedgerEntry, Round, VerificationRecord, WrongQuestion,
 } from './types'
+import type { ChestRecord, DailyChallenge, PetState } from './adventure-types'
 
 export class GuangKaiDB extends Dexie {
   courses!: Table<Course, string>
@@ -15,6 +16,11 @@ export class GuangKaiDB extends Dexie {
   rewardDays!: Table<RewardDay, string>
   rewardLedger!: Table<RewardLedgerEntry, string>
   rewardAchievements!: Table<AchievementRecord, string>
+  pets!: Table<PetState, string>
+  chests!: Table<ChestRecord, string>
+  challenges!: Table<DailyChallenge, string>
+  mapProgress!: Table<{ id: string; courseId: string; levelKey: string; kind: string; clearedIds: string[]; completed: boolean; completedAt?: number }, string>
+  adventureMeta!: Table<{ key: string; value: unknown }, string>
   meta!: Table<{ key: string; value: unknown }, string>
 
   constructor(name = 'guangkai-assistant') {
@@ -61,6 +67,26 @@ export class GuangKaiDB extends Dexie {
       rewardDays: '&date, checkedInAt',
       rewardLedger: '&id, date, at, type',
       rewardAchievements: '&id, unlockedAt',
+      meta: '&key',
+    })
+    // v5：学习冒险乐园（宠物 / 每日宝箱 / 每日挑战 / 冒险地图进度 / 冒险元数据（装扮、AI 伙伴）；只新增表，不动旧数据）
+    this.version(5).stores({
+      courses: '&id, &name, createdAt, updatedAt',
+      questions: '&id, courseId, type, updatedAt',
+      wrongQuestions: '&id, courseId, questionId, [courseId+questionId], mastered, starred',
+      answerHistory: '&id, courseId, questionId, answeredAt, roundId, examId, [courseId+questionId]',
+      rounds: '&id, courseId, status, startedAt',
+      exams: '&id, courseId, status, startedAt',
+      verifications: '&id, questionId, courseId, checkedAt',
+      platformAnswers: '&id, questionId, courseId',
+      rewardDays: '&date, checkedInAt',
+      rewardLedger: '&id, date, at, type',
+      rewardAchievements: '&id, unlockedAt',
+      pets: '&id',
+      chests: '&date, openedAt',
+      challenges: '&date',
+      mapProgress: '&id, courseId',
+      adventureMeta: '&key',
       meta: '&key',
     })
   }
@@ -770,7 +796,7 @@ export async function pruneOrphans(): Promise<void> {
 
 export interface BackupFile {
   format: 'guangkai-assistant-backup'
-  version: 1 | 2 | 3 | 4
+  version: 1 | 2 | 3 | 4 | 5
   exportedAt: number
   courses: Course[]
   questions: Question[]
@@ -783,10 +809,16 @@ export interface BackupFile {
   rewardDays?: RewardDay[]
   rewardLedger?: RewardLedgerEntry[]
   rewardAchievements?: AchievementRecord[]
+  /** v5：冒险乐园数据 */
+  pets?: PetState[]
+  chests?: ChestRecord[]
+  challenges?: DailyChallenge[]
+  mapProgress?: MapProgressRecord[]
+  adventureMeta?: { key: string; value: unknown }[]
 }
 
 export async function exportAll(): Promise<BackupFile> {
-  const [courses, questions, wrongQuestions, answerHistory, rounds, exams, verifications, platformAnswers, rewardDays, rewardLedger, rewardAchievements] = await Promise.all([
+  const [courses, questions, wrongQuestions, answerHistory, rounds, exams, verifications, platformAnswers, rewardDays, rewardLedger, rewardAchievements, pets, chests, challenges, mapProgress, adventureMeta] = await Promise.all([
     db.courses.toArray(),
     db.questions.toArray(),
     db.wrongQuestions.toArray(),
@@ -798,10 +830,15 @@ export async function exportAll(): Promise<BackupFile> {
     db.rewardDays.toArray(),
     db.rewardLedger.toArray(),
     db.rewardAchievements.toArray(),
+    db.pets.toArray(),
+    db.chests.toArray(),
+    db.challenges.toArray(),
+    db.mapProgress.toArray(),
+    db.adventureMeta.toArray(),
   ])
   return {
     format: 'guangkai-assistant-backup',
-    version: 4,
+    version: 5,
     exportedAt: Date.now(),
     courses,
     questions,
@@ -814,7 +851,22 @@ export async function exportAll(): Promise<BackupFile> {
     rewardDays,
     rewardLedger,
     rewardAchievements,
+    pets,
+    chests,
+    challenges,
+    mapProgress,
+    adventureMeta,
   }
+}
+
+export type MapProgressRecord = {
+  id: string
+  courseId: string
+  levelKey: string
+  kind: string
+  clearedIds: string[]
+  completed: boolean
+  completedAt?: number
 }
 
 export class InvalidBackupError extends Error {
@@ -832,7 +884,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 export function validateBackup(raw: unknown): BackupFile {
   if (!isObj(raw)) throw new InvalidBackupError('文件内容不是对象')
   if (raw.format !== 'guangkai-assistant-backup') throw new InvalidBackupError('不是本应用的备份文件（format 不匹配）')
-  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3 && raw.version !== 4) throw new InvalidBackupError('不支持的备份版本')
+  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3 && raw.version !== 4 && raw.version !== 5) throw new InvalidBackupError('不支持的备份版本')
   const arr = (key: string, optional = false): unknown[] => {
     const v = raw[key]
     if (v === undefined && optional) return []
@@ -850,6 +902,38 @@ export function validateBackup(raw: unknown): BackupFile {
   const rewardDays = arr('rewardDays', true)
   const rewardLedger = arr('rewardLedger', true)
   const rewardAchievements = arr('rewardAchievements', true)
+  const pets = arr('pets', true)
+  const chests = arr('chests', true)
+  const challenges = arr('challenges', true)
+  const mapProgress = arr('mapProgress', true)
+  const adventureMeta = arr('adventureMeta', true)
+
+  // v5 冒险乐园数据校验（宽松但必须结构正确）
+  pets.forEach((p, i) => {
+    if (!isObj(p) || !isStr(p.id) || !isStr(p.name) || !isStr(p.species) || !isNum(p.exp) ||
+      !Array.isArray(p.unlockedSkins) || !isStr(p.skin) || !isNum(p.interactions) || !isNum(p.createdAt)) {
+      throw new InvalidBackupError(`第 ${i + 1} 条宠物数据不合法`)
+    }
+  })
+  chests.forEach((c, i) => {
+    if (!isObj(c) || !isStr(c.date) || !isNum(c.openedAt) || !isObj(c.reward) || !isStr((c.reward as any).type)) {
+      throw new InvalidBackupError(`第 ${i + 1} 条宝箱记录不合法`)
+    }
+  })
+  challenges.forEach((c, i) => {
+    if (!isObj(c) || !isStr(c.date) || !Array.isArray(c.questionIds) || !Array.isArray(c.correctIds) || !Array.isArray(c.wrongIds) || !isNum(c.score)) {
+      throw new InvalidBackupError(`第 ${i + 1} 条挑战记录不合法`)
+    }
+  })
+  mapProgress.forEach((m, i) => {
+    if (!isObj(m) || !isStr(m.id) || !isStr(m.courseId) || !isStr(m.levelKey) || !Array.isArray(m.clearedIds) || typeof m.completed !== 'boolean') {
+      throw new InvalidBackupError(`第 ${i + 1} 条地图进度不合法`)
+    }
+    if (!courseIds.has(m.courseId)) throw new InvalidBackupError(`地图进度 ${m.id} 引用了不存在的课程 ${m.courseId}`)
+  })
+  adventureMeta.forEach((m, i) => {
+    if (!isObj(m) || !isStr(m.key)) throw new InvalidBackupError(`第 ${i + 1} 条冒险元数据不合法`)
+  })
 
   const courseIds = new Set<string>()
   courses.forEach((c, i) => {
@@ -977,6 +1061,11 @@ export interface ImportResult {
   addedRewardDays: number
   addedRewardLedger: number
   addedRewardAchievements: number
+  addedPets?: number
+  addedChests?: number
+  addedChallenges?: number
+  addedMapProgress?: number
+  addedAdventureMeta?: number
 }
 
 /**
@@ -997,7 +1086,7 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
 
   const result: ImportResult = { addedCourses: 0, skippedCourses: 0, addedQuestions: 0, skippedQuestions: 0, addedWrongQuestions: 0, addedRounds: 0, addedAnswerHistory: 0, addedExams: 0, addedVerifications: 0, addedPlatformAnswers: 0, addedRewardDays: 0, addedRewardLedger: 0, addedRewardAchievements: 0 }
 
-  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.meta]
+  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.pets, db.chests, db.challenges, db.mapProgress, db.adventureMeta, db.meta]
   await (db.transaction as any)('rw', ALL_TABLES, async () => {
     const existingCourses = await db.courses.toArray()
     const existingIds = new Set(existingCourses.map((c) => c.id))
@@ -1091,6 +1180,31 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
       await db.rewardDays.add(d)
       existingRewardDates.add(d.date)
       result.addedRewardDays += 1
+    }    // v5 冒险乐园数据：按主键去重（已存在则跳过，不覆盖现有成长数据）
+    for (const p of backup.pets ?? []) {
+      if (await db.pets.get(p.id)) continue
+      await db.pets.add(p)
+      result.addedPets = (result.addedPets ?? 0) + 1
+    }
+    for (const c of backup.chests ?? []) {
+      if (await db.chests.get(c.date)) continue
+      await db.chests.add(c)
+      result.addedChests = (result.addedChests ?? 0) + 1
+    }
+    for (const c of backup.challenges ?? []) {
+      if (await db.challenges.get(c.date)) continue
+      await db.challenges.add(c)
+      result.addedChallenges = (result.addedChallenges ?? 0) + 1
+    }
+    for (const m of backup.mapProgress ?? []) {
+      if (await db.mapProgress.get(m.id)) continue
+      await db.mapProgress.add(m)
+      result.addedMapProgress = (result.addedMapProgress ?? 0) + 1
+    }
+    for (const m of backup.adventureMeta ?? []) {
+      if (await db.adventureMeta.get(m.key)) continue
+      await db.adventureMeta.add(m)
+      result.addedAdventureMeta = (result.addedAdventureMeta ?? 0) + 1
     }
     for (const e of backup.rewardLedger ?? []) {
       if (await db.rewardLedger.get(e.id)) continue
@@ -1114,7 +1228,7 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
 
 /** 清空全部本地数据（仅用于「我的」页人工确认重置） */
 export async function clearAllData(): Promise<void> {
-  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.meta]
+  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.pets, db.chests, db.challenges, db.mapProgress, db.adventureMeta, db.meta]
   await (db.transaction as any)('rw', ALL_TABLES, async () => {
     await db.questions.clear()
     await db.wrongQuestions.clear()
@@ -1126,6 +1240,11 @@ export async function clearAllData(): Promise<void> {
     await db.rewardDays.clear()
     await db.rewardLedger.clear()
     await db.rewardAchievements.clear()
+    await db.pets.clear()
+    await db.chests.clear()
+    await db.challenges.clear()
+    await db.mapProgress.clear()
+    await db.adventureMeta.clear()
     await db.meta.clear()
     await db.courses.clear()
   })

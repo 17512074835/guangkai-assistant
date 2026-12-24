@@ -1536,3 +1536,91 @@ button.stat-card:active {
   margin-bottom: 4px;
 }
 .verify-snippet { color: var(--text-secondary); font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
+
+/* ---------- 每日打卡与奖励 ---------- */
+.reward-card { margin-bottom: 12px; }
+.reward-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.reward-level { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.reward-level-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 12px; flex: none;
+  background: var(--orange-soft); color: var(--orange);
+}
+.reward-level-name { font-size: 17px; font-weight: 700; line-height: 1.25; }
+.reward-level-sub { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+.reward-score { text-align: right; flex: none; }
+.reward-score-num { font-size: 26px; font-weight: 800; color: var(--blue); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.reward-score-label { font-size: 11.5px; color: var(--text-secondary); }
+.reward-progress { height: 10px; border-radius: 999px; background: var(--fill); overflow: hidden; margin-top: 12px; }
+.reward-progress-bar { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--blue), var(--purple)); transition: width 0.4s ease; }
+.reward-progress-text { font-size: 12.5px; color: var(--text-secondary); margin-top: 6px; }
+.reward-today-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.reward-stat { background: var(--bg); border-radius: 12px; padding: 8px 6px; text-align: center; }
+.reward-stat-v { font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--text); }
+.reward-stat-l { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; }
+.reward-msg { margin-top: 8px; font-size: 13px; color: var(--green); font-weight: 600; }
+.reward-tasks { display: flex; flex-direction: column; gap: 6px; }
+.reward-task { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--bg); }
+.reward-task.done { background: var(--green-soft); }
+.reward-task-check { color: var(--text-tertiary); display: inline-flex; flex: none; }
+.reward-task.done .reward-task-check { color: var(--green); }
+.reward-task-label { font-size: 14px; font-weight: 600; }
+.reward-task-sub { font-size: 12px; color: var(--text-secondary); margin-top: 1px; }
+.reward-task-pts { font-size: 13px; font-weight: 700; color: var(--orange); flex: none; }
+.reward-rules-hint { font-size: 12px; color: var(--text-tertiary); margin-top: 8px; line-height: 1.6; }
+.reward-delta { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+.reward-delta.plus { color: var(--green); }
+
+/* 月度日历 */
+.reward-cal-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 8px; }
+.reward-cal-head { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 11.5px; color: var(--text-tertiary); margin-bottom: 4px; }
+.reward-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.reward-cal-cell {
+  position: relative; height: 38px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 600; color: var(--text-secondary);
+  background: var(--bg);
+}
+.reward-cal-cell.empty { background: transparent; }
+.reward-cal-cell.future { opacity: 0.35; }
+.reward-cal-cell.checked { background: var(--green); color: #fff; }
+.reward-cal-cell.today { box-shadow: 0 0 0 2px var(--blue); }
+.reward-cal-dot { position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: rgba(255,255,255,0.85); }
+
+/* 等级胶囊 */
+.level-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.level-pill { font-size: 11.5px; padding: 3px 8px; border-radius: 999px; background: var(--fill); color: var(--text-tertiary); font-weight: 600; }
+.level-pill.reached { background: var(--orange-soft); color: var(--orange); }
+
+/* 成就勋章墙 */
+.ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.ach-item {
+  border-radius: 14px; padding: 12px 10px; text-align: center;
+  background: var(--bg); border: 1px solid var(--separator);
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.ach-item.unlocked { background: linear-gradient(180deg, var(--orange-soft), var(--bg)); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
+.ach-medal {
+  width: 44px; height: 44px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--fill); color: var(--text-tertiary); margin-bottom: 2px;
+}
+.ach-item.unlocked .ach-medal { background: var(--orange); color: #fff; box-shadow: 0 4px 12px rgba(255, 149, 0, 0.35); }
+.ach-title { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.3; }
+.ach-desc { font-size: 11.5px; color: var(--text-secondary); line-height: 1.4; }
+.ach-date { font-size: 11px; color: var(--green); font-weight: 600; margin-top: 2px; }
+.ach-date.locked { color: var(--text-tertiary); }
+
+/* 解锁成就浮层 */
+.ach-toast {
+  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
+  z-index: 80; width: min(320px, calc(100vw - 32px));
+  background: var(--card); border-radius: 16px; padding: 14px 16px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.22);
+  border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent);
+  animation: ach-pop 0.35s ease;
+}
+.ach-toast-head { display: flex; align-items: center; gap: 6px; font-weight: 800; color: var(--orange); margin-bottom: 6px; }
+.ach-toast-item { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+@keyframes ach-pop { 0% { opacity: 0; transform: translateX(-50%) translateY(12px) scale(0.96); } 100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ach-toast { animation: none; } }

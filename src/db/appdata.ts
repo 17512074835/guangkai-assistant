@@ -3,10 +3,19 @@ import { db } from './index'
 
 // ---------------- 个人资料 ----------------
 
+export interface ProfileBackground {
+  type: 'default' | 'builtin' | 'image' | 'gradient' | 'solid'
+  value: string
+}
+
 export interface UserProfile {
   /** 本地用户 id（固定 'local'，未来绑定账号后可换成云端账号 id） */
   localUserId: string
   avatar: string
+  /** v1.2.2 自定义头像图片（dataURL，裁剪后的正方形头像）；优先于 emoji 头像显示 */
+  avatarImage?: string
+  /** v1.2.2 个人中心背景（内置素材 / 上传图片 / 渐变 / 纯色）；默认只影响「我的」页面 */
+  centerBackground?: ProfileBackground
   nickname: string
   bio: string
   /** 是否已完成欢迎页选择（local = 本地模式，account = 已登录） */

@@ -10,8 +10,9 @@ import { WrongBookPage } from './pages/WrongBookPage'
 import { MePage } from './pages/MePage'
 import { ExamPage } from './pages/ExamPage'
 import { WeakAnalysisPage } from './pages/WeakAnalysisPage'
+import { RewardsPage } from './components/Rewards'
 
-export type Tab = 'home' | 'courses' | 'answer' | 'wrong' | 'me' | 'exam' | 'weak'
+export type Tab = 'home' | 'courses' | 'answer' | 'wrong' | 'me' | 'exam' | 'weak' | 'rewards'
 
 const NAV: { tab: Tab; label: string; icon: typeof Home }[] = [
   { tab: 'home', label: '首页', icon: Home },
@@ -76,7 +77,10 @@ export default function App() {
     return () => { cancelled = true }
   }, [])
 
-  const go = (t: Tab, courseId: string | null = null) => {
+  const go = (t: Tab, courseId: string | null = null, _section?: string) => {
+    if (t === 'rewards') { setTab('rewards'); window.scrollTo({ top: 0 }); return }
+    // 「我的奖励」入口：go('me', 'rewards') 直接打开奖励页
+    if (t === 'me' && courseId === 'rewards') { setTab('rewards'); window.scrollTo({ top: 0 }); return }
     if (t === 'answer' && courseId !== null) setAnswerCourseId(courseId)
     if (t === 'exam') { setExamCourseId(courseId); setTab(t); window.scrollTo({ top: 0 }); return }
     if (t === 'weak') { setWeakCourseId(courseId); setTab(t); window.scrollTo({ top: 0 }); return }
@@ -110,7 +114,7 @@ export default function App() {
           ))}
         </nav>
         <div className="side-foot">
-          v0.6.0
+          v0.7.0
           <br />
           共 {courseCount} 门课程 · 数据保存在本机
         </div>
@@ -150,7 +154,7 @@ export default function App() {
             }}
           />
         )}
-        {tab === 'me' && <MePage dark={dark} setDark={setDark} notify={notify} go={go} />}
+        {tab === 'me' && <MePage dark={dark} setDark={setDark} notify={notify} go={go} />}\n        {tab === 'rewards' && <RewardsPage onBack={() => go('home')} />}
 
         <nav className="tabbar" aria-label="主导航">
           {NAV.map((n) => (

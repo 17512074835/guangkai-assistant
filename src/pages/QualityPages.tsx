@@ -239,7 +239,12 @@ function QualityHome({ go, notify }: Props) {
     const { listPendingReviews } = await import('../db/quality')
     setPending(await listPendingReviews())
   }
-  useEffect(() => { void reload() }, [])
+  useEffect(() => {
+    void reload()
+    const onAudited = () => { void reload() }
+    window.addEventListener('gk-quality-audited', onAudited)
+    return () => window.removeEventListener('gk-quality-audited', onAudited)
+  }, [])
 
   const audit = async () => {
     if (running) return

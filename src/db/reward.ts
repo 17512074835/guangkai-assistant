@@ -163,6 +163,8 @@ export interface RewardActionResult {
   unlocked: AchievementRecord[]
   /** 说明本次是否被每日上限截断 */
   capped?: boolean
+  /** 内部用：本次是否属于错题复习（用于宠物经验类型） */
+  isReview?: boolean
 }
 
 interface Ctx {
@@ -259,7 +261,15 @@ async function checkProgressAchievements(ctx: Ctx): Promise<AchievementRecord[]>
     const countByCourse = new Map<string, number>()
     for (const q of questions) countByCourse.set(q.courseId, (countByCourse.get(q.courseId) ?? 0) + 1)
     for (const [cid, count] of countByCourse) {
-      if (count > 0 && (perCourse.get(cid)?.size ?? 0) >= count) { const u = unlock(ctx, 'course-complete'); if (u) newly.push(u); break }
+      if (count > 0 && (perCourse.get(cid)?.size ?? 0) >= count) {
+        const u = unlock(ctx, 'course-complete')
+        if (u) {
+          newly.push(u)
+          // 学习解锁装扮：称号「课程通关王」
+          try { const { grantDressItem } = await import('./adventure'); await grantDressItem('title-course') } catch { /* ignore */ }
+        }
+        break
+      }
     }
   }
   return newly
@@ -380,6 +390,15 @@ export async function manualCheckIn(now: number = Date.now()): Promise<RewardAct
       message: `签到成功 +${r.awarded} 分` + (s.notes.length ? `，${s.notes.join('，')}` : '') + (t.messages.length ? `，${t.messages.join('，')}` : ''),
     }
   })
+  // 签到给宠物加成长经验（每日一次；宠物系统异常不影响签到）
+  try {
+    const { petOnCheckin, getPetView } = await import('./adventure')
+    const pr = await petOnCheckin(now)
+    if (pr.evolved && out.ok) {
+      const pv = await getPetView(now)
+      out.message += ` · 宠物进化到「${pv.stage.name}」`
+    }
+  } catch { /* ignore */ }
   return out
 }
 
@@ -422,7 +441,8 @@ export async function rewardOnAnswer(courseId: string, questionId: string, opts:
     if (!ctx.day.answerIds.includes(questionId)) { ctx.day.answerIds.push(questionId); changed = true }
     // 这道题在错题本里（曾经答错）→ 记入今天的复习
     const wrong = await db.wrongQuestions.where('[courseId+questionId]').equals([courseId, questionId]).first()
-    if ((wrong || opts.wrongBookRedo) && !ctx.day.reviewedIds.includes(questionId)) { ctx.day.reviewedIds.push(questionId); changed = true }
+    const isReview = !!(wrong || opts.wrongBookRedo)
+    if (isReview && !ctx.day.reviewedIds.includes(questionId)) { ctx.day.reviewedIds.push(questionId); changed = true }
 
     const msgs: string[] = []
     let total = 0
@@ -446,8 +466,17 @@ export async function rewardOnAnswer(courseId: string, questionId: string, opts:
     unlocked.push(...s.unlocked)
 
     if (changed || total > 0 || unlocked.length > 0) await commitCtx(ctx)
-    out = { ok: total > 0 || unlocked.length > 0, awarded: total, capped, unlocked, message: msgs.join('，') }
-  })
+    out = { ok: total > 0 || unlocked.length > 0, awarded: total, capped, unlocked, message: msgs.join('，'), isReview: opts.wrongBookRedo === true }  })
+  // 宠物成长：同一题同一天只加一次经验（防刷），受每日经验上限约束
+  try {
+    const { petOnAnswer, getPetView } = await import('./adventure')
+    const pr = await petOnAnswer(courseId, questionId, { review: out.isReview, now })
+    if (pr.gained > 0) { out.message = (out.message ? out.message + '，' : '') + `宠物经验 +${pr.gained}`; out.ok = true }
+    if (pr.evolved) {
+      const pv = await getPetView(now)
+      out.message += ` · 宠物进化到「${pv.stage.name}」`
+    }
+  } catch { /* 宠物系统异常不影响答题奖励 */ }
   return out
 }
 
@@ -479,7 +508,11 @@ export async function rewardOnExamFinished(judgedQuestionIds: string[], now: num
     total += s.awarded; if (s.capped) capped = true; msgs.push(...s.notes)
     unlocked.push(...s.unlocked)
     const u = unlock(ctx, 'exam-first')
-    if (u) { unlocked.push(u); msgs.push('解锁成就「首次完成一次模拟考试」') }
+    if (u) {
+      unlocked.push(u); msgs.push('解锁成就「首次完成一次模拟考试」')
+      // 学习解锁装扮：称号「一考就过」
+      try { const { grantDressItem } = await import('./adventure'); await grantDressItem('title-exam') } catch { /* ignore */ }
+    }
     if (changed || total > 0 || unlocked.length > 0) await commitCtx(ctx)
     out = { ok: true, awarded: total, capped, unlocked, message: msgs.join('，') }
   })

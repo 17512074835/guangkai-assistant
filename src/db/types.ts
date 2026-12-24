@@ -1,5 +1,7 @@
 /** 广开智能答题助手 — 数据模型（Dexie / IndexedDB） */
 
+import type { QualityStatus } from './quality-types'
+
 export type QuestionType = 'single' | 'multiple' | 'judge' | 'fill' | 'short'
 
 /**
@@ -20,6 +22,8 @@ export type VerificationStatus =
   | 'platform-confirmed'
   /** 核查后只有一个来源给出该答案（仅供参考，不等同于确认） */
   | 'single-source'
+  /** 用户人工核对后确认的答案（v1.1） */
+  | 'user-confirmed'
 
 export interface Course {
   id: string
@@ -45,6 +49,12 @@ export interface Question {
   originalAnswer?: string
   /** 答案修改历史（人工修改 / 采用核查答案 / 平台答案覆盖） */
   answerHistory?: AnswerEdit[]
+  /** v1.1 题目质量状态（与答案可信度 verificationStatus 独立保存；不填视为正常） */
+  qualityStatus?: QualityStatus
+  /** v1.1 质量备注（人工说明） */
+  qualityNote?: string
+  /** v1.1 质量状态最近更新时间 */
+  qualityAt?: number
   createdAt: number
   updatedAt: number
 }
@@ -216,6 +226,7 @@ export const VERIFICATION_LABELS: Record<VerificationStatus, string> = {
   'cross-checked': '多来源交叉验证',
   'platform-confirmed': '平台答案已确认',
   'single-source': '单一来源参考',
+  'user-confirmed': '用户人工确认',
 }
 
 // ---------------- 每日打卡与奖励系统 ----------------

@@ -53,6 +53,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
     () => db.answerHistory.where('answeredAt').aboveOrEqual(startOfToday()).toArray(), [], [],
   )
   const wrongCount = useLiveQuery(() => db.wrongQuestions.filter((w) => !w.mastered).count(), [], 0)
+  const totalQ = useLiveQuery(() => db.questions.count(), [], 0)
   const recentRounds = useLiveQuery(() => db.rounds.orderBy('startedAt').reverse().limit(3).toArray(), [], [])
   const recentHistory = useLiveQuery(() => db.answerHistory.orderBy('answeredAt').reverse().limit(4).toArray(), [], [])
 
@@ -187,7 +188,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
           </button>
           <button className="home-action small" onClick={() => go('search')}>
             <span className="ha-ic blue"><Search size={19} /></span>
-            <span className="ha-text"><b>题目搜索</b><small>2072 题里找题</small></span>
+            <span className="ha-text"><b>题目搜索</b><small>{totalQ ?? 0} 题里找题</small></span>
           </button>
         </div>
       </div>

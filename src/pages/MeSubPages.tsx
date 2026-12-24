@@ -415,6 +415,7 @@ export function AboutPage({ notify }: { notify: (m: string) => void }) {
       </div>
       <div className="section-title">更新记录</div>
       <div className="list">
+        <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2.1 新增内置课程「经济法基础」</div><div className="sub">内置题库新增第 9 门课：经济法基础 493 题（选择 293 / 判断 200，含 75 条解析）；老用户启动时自动补齐该课程，已有课程与学习记录不受影响</div></div></div>
         <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2 全站升级</div><div className="sub">欢迎页与本地模式 · 个人账号（本地/云端）· 云端同步与冲突合并 · 五一级页面导航架构 · 页面状态与滚动位置记忆 · 全局搜索 · 最近访问 · 收藏快捷入口 · 消息中心 · 混合式个人中心</div></div></div>
         <div className="list-row"><span className="icon-badge purple"><Info size={16} /></span><div className="grow"><div className="title">v1.1 题库质量升级</div><div className="sub">全量质检 · 质量状态 · 编辑留痕与恢复 · 联网搜题 + AI 审核 · 人工确认写入 · 即时纠错反馈 · 备份 v6</div></div></div>
         <div className="list-row"><span className="icon-badge green"><Info size={16} /></span><div className="grow"><div className="title">v1.0 学习冒险乐园</div><div className="sub">宠物 · 宝箱 · 每日挑战 · 知识地图 · 勋章 · 装扮 · AI 伙伴 · 年度报告 · 新首页与设置</div></div></div>

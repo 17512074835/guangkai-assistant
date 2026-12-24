@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import type { Tab } from '../App'
 import { DailyRewardCard } from '../components/Rewards'
+import { Map as MapIcon } from 'lucide-react'
 
 function startOfToday(): number {
   const d = new Date()
@@ -55,6 +56,15 @@ export function HomePage({ go }: { go: (tab: Tab, courseId?: string | null, sect
 
       <DailyRewardCard go={go} />
 
+      <button className="adv-home-entry" onClick={() => go('adventure', 'home')}>
+        <span className="adv-home-emoji">🏰</span>
+        <span className="grow">
+          <div className="adv-home-title">冒险乐园</div>
+          <div className="adv-home-sub">宠物成长 · 每日宝箱 · 挑战赛 · 知识地图 · AI 伙伴</div>
+        </span>
+        <ChevronRight size={18} className="chevron" />
+      </button>
+
       <div className="stats-grid">
         <div className="stat-card">
           <div className="stat-top">
@@ -100,6 +110,13 @@ export function HomePage({ go }: { go: (tab: Tab, courseId?: string | null, sect
 
       <div className="section-title">快速开始</div>
       <div className="quick-actions">
+        <button className="quick-action" onClick={() => go('adventure', 'home')}>
+          <span className="icon-badge purple"><MapIcon size={19} /></span>
+          <div>
+            <div className="qa-label">冒险乐园</div>
+            <div className="qa-sub">宠物 · 宝箱 · 挑战赛 · 知识地图</div>
+          </div>
+        </button>
         <button className="quick-action" onClick={() => go('answer')}>
           <span className="icon-badge blue">
             <Sparkles size={19} />

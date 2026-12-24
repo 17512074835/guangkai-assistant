@@ -339,7 +339,7 @@ export function MePage({
           <span className="icon-badge blue"><Info size={18} /></span>
           <div className="grow">
             <div className="title">广开智能答题助手</div>
-            <div className="sub">v0.4.0 · PWA · 数据保存在本机 IndexedDB</div>
+            <div className="sub">v0.5.0 · PWA · 数据保存在本机 IndexedDB</div>
           </div>
         </div>
         <div className="list-row">

@@ -294,7 +294,7 @@ function ExamTaking({ exam, onExit }: { exam: Exam; onExit: (finishedExamId: str
       : q.options.map((opt, i) => ({ key: String.fromCharCode(65 + i), label: String.fromCharCode(65 + i), text: opt }))
 
   return (
-    <div className="page">
+    <div className="page exam-page exam-mode" data-exam-mode="on">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
         <button className="back-btn" onClick={() => { if (window.confirm('确定要退出考试吗？退出后本场考试作废。')) { void deleteExam(exam.id); onExit('') } }}>
           <ChevronLeft size={20} /> 退出考试

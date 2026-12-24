@@ -7,6 +7,7 @@ import './adventure.css'
 import './theme.css'
 import './adv-rpg.css'
 import './v12.css'
+import './v122.css'
 
 // PWA：注册 Service Worker（离线缓存由 Workbox 预缓存生成）
 registerSW({ immediate: true })

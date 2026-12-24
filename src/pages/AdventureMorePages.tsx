@@ -9,10 +9,11 @@ import { db } from '../db'
 import {
   getCourseMap, levelQuestions, getMedalBook, setShowcaseMedals, getDressCatalog, getDressProfile,
   equipDress, buyDressItem, getAiPartner, updateAiPartner, chatWithAi, clearAiMessages, buildYearReport, renderReportImage,
-  PET_SPECIES, PET_SKINS, RARITY_LABELS, DRESS_ITEMS, DRESS_SLOT_LABELS, AI_ROLE_LABELS,
+  PET_SKINS, RARITY_LABELS, DRESS_ITEMS, DRESS_SLOT_LABELS, AI_ROLE_LABELS,
 } from '../db/adventure'
 import type { MapLevelState, DressSlot, AiRole, YearReport } from '../db/adventure-types'
 import type { AiContext } from '../db/adventure'
+import { PetFigure } from '../components/PetArt'
 
 // ================= 冒险地图 =================
 
@@ -283,7 +284,7 @@ export function DressPage({ onBack }: { onBack: () => void }) {
           const active = dress.petSkin === s.id
           return (
             <div key={s.id} className="list-row">
-              <span className="icon-badge orange" style={{ fontSize: 16 }}>{PET_SPECIES[s.species].emoji}</span>
+              <span className="icon-badge orange"><PetFigure species={s.species} size={34} still /></span>
               <div className="grow">
                 <div className="title">{s.name} {active && <span className="chip green">使用中</span>}</div>
                 <div className="sub">{s.desc} · {s.unlock === 'chest' ? '每日宝箱概率掉落' : s.unlock === 'stage' ? '宠物达到阶段解锁' : s.unlock === 'course' ? '完成任意课程解锁' : '默认拥有'}</div>
@@ -560,7 +561,7 @@ export function YearReportPage({ onBack }: { onBack: () => void }) {
         <div className="adv-report-row"><b>最擅长课程：</b>{report.bestCourse ? <>{report.bestCourse.name}（正确率 {report.bestCourse.rate}%，本年度答 {report.bestCourse.answered} 题）</> : <span className="muted">本年度答题还不足 10 题，继续加油</span>}</div>
         <div className="adv-report-row"><b>最薄弱知识点：</b>{report.weakestPoint ? <>{report.weakestPoint.name}（错题本累计错 {report.weakestPoint.wrong} 次）</> : <span className="muted">暂无错题记录</span>}</div>
         <div className="adv-report-row"><b>年度签到：</b>{report.totalCheckins} 天 · 当前连续 {report.streak} 天</div>
-        <div className="adv-report-row"><b>宠物成长：</b>{report.pet ? <>{report.pet.emoji} {report.pet.name} · {report.pet.stage}阶段 · 经验 {report.pet.exp}</> : <span className="muted">还没有宠物记录</span>}</div>
+        <div className="adv-report-row"><b>宠物成长：</b>{report.pet ? <><PetFigure artSpecies={report.pet.artSpecies} species={report.pet.emoji === '🐉' ? 'jiaolong' : report.pet.emoji === '🐦' ? 'fenghuang' : 'mochi'} stage={0} skin={undefined} size={26} still /> {report.pet.name} · {report.pet.stage}阶段 · 经验 {report.pet.exp}</> : <span className="muted">还没有宠物记录</span>}</div>
         <div className="adv-report-row"><b>获得勋章：</b>{report.medals.length > 0 ? report.medals.slice(0, 10).map((m) => <span key={m.id} className="chip"><Trophy size={11} /> {m.title}</span>) : <span className="muted">还没有勋章</span>}</div>
 
         <div className="section-title" style={{ margin: '14px 0 6px', fontSize: 13 }}>学习进步趋势（每月答题数）</div>

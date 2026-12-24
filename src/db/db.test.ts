@@ -7,7 +7,7 @@ import {
 } from './index'
 
 async function reset() {
-  const T = [appDb.courses, appDb.questions, appDb.wrongQuestions, appDb.answerHistory, appDb.rounds, appDb.exams, appDb.verifications, appDb.platformAnswers] as any
+  const T = [appDb.courses, appDb.questions, appDb.wrongQuestions, appDb.answerHistory, appDb.rounds, appDb.exams, appDb.verifications, appDb.platformAnswers, appDb.rewardDays, appDb.rewardLedger, appDb.rewardAchievements] as any
   await (appDb.transaction as any)('rw', T, async () => {
     for (const t of T) await t.clear()
   })
@@ -187,7 +187,7 @@ describe('备份 / 恢复', () => {
     await submitAnswer({ roundId: round.id, courseId: a.id, questionId: round.questionIds[0], userAnswer: 'B' })
     await finishRound(round.id)
     const backup = await exportAll()
-    expect(backup.version).toBe(3)
+    expect(backup.version).toBe(4)
     await reset()
     const r1 = await importBackup(backup)
     expect(r1.addedCourses).toBe(1)

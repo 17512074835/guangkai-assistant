@@ -17,6 +17,7 @@ import {
 } from '../db/adventure-types'
 import type { PetView } from '../db/adventure'
 import type { Question } from '../db/types'
+import { PetFigure } from '../components/PetArt'
 
 export type AdventureSub = 'home' | 'pet' | 'chest' | 'challenge' | 'map' | 'medals' | 'dress' | 'ai' | 'report'
 
@@ -91,7 +92,7 @@ export function AdventureHome({ go }: { go: (tab: any, arg?: any) => void }) {
         <div className="card adv-pet-card" onClick={() => go('adventure', 'pet')} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') go('adventure', 'pet') }}>
           <div className="adv-pet-top">
             <div className={`adv-pet-avatar ${pv.mood === 'miss-you' ? 'miss' : ''}`}>
-              <span className="adv-pet-emoji">{pv.emoji}</span>
+              <span className="adv-pet-emoji"><PetFigure artSpecies={pv.artSpecies} species={pv.pet.species} stage={pv.stage.stage} skin={pv.pet.skin} customArt={pv.customArt} size={64} still={!loadPrefs().animations} /></span>
               <span className="adv-pet-pet-tag">{PET_SPECIES[pv.pet.species].name} · {pv.pet.skin === 'classic' ? '初始' : PET_SKINS.find((s) => s.id === pv.pet.skin)?.name ?? pv.pet.skin}</span>
             </div>
             <div className="adv-pet-info">

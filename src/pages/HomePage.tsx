@@ -14,6 +14,7 @@ import { QUICK_ACTIONS } from '../lib/nav'
 import { PetFigure } from '../components/PetArt'
 import { listRecentVisits, getQuickActions } from '../db/appdata'
 import { navigate } from '../lib/router'
+import { titleDisplayName, frameClassOf } from '../lib/dressNames'
 
 function startOfToday(): number {
   const d = new Date()
@@ -87,7 +88,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
   const reviewedToday = summary?.day.reviewedIds.length ?? 0
 
   const avatar = (() => { try { return localStorage.getItem('gk-avatar') || '🎓' } catch { return '🎓' } })()
-  const titleName = dress ? (dress.title === 'title-default' ? '萌新学者' : dress.title) : ''
+  const titleName = dress ? titleDisplayName(dress.title, '萌新学者') : '萌新学者'
 
   const checkIn = async () => {
     if (busy) return
@@ -105,19 +106,22 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
 
   return (
     <div className={`page home-v2 layout-${layout}`}>
-      {/* ---------- 顶部：头像 / 等级 / 积分 / 设置 ---------- */}
-      <div className="home-top">
-        <button className="home-user" onClick={() => go('me')}>
-          <span className={`home-avatar ${dress?.avatarFrame === 'frame-star' ? 'ring-star' : dress?.avatarFrame === 'frame-gold' ? 'ring-gold' : ''}`}>{avatar}</span>
-          <span className="home-user-meta">
-            <span className="home-user-name">{titleName || '学习者'}</span>
-            <span className="home-user-level">{summary?.level.name ?? '学习新手'} <i>·</i> Lv.{((summary?.level.index ?? 0) + 1)}</span>
+      {/* ---------- 顶部：品牌 Logo + 应用名 + 消息/积分/设置 ---------- */}
+      <div className="home-top home-brandbar">
+        <button className="home-brand" onClick={() => go('me')} aria-label="广开智能答题助手 · 进入我的">
+          <img className="home-brand-logo" src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" width={34} height={34} />
+          <span className="home-brand-text">
+            <span className="home-brand-name">广开智能答题助手</span>
+            <span className="home-brand-sub">{titleName || '学习者'} · {summary?.level.name ?? '学习新手'} Lv.{((summary?.level.index ?? 0) + 1)}</span>
           </span>
         </button>
         <div className="home-top-right">
           <button className="icon-btn home-msg-btn" onClick={() => go('me')} aria-label="消息中心" title="消息中心">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
             {unread > 0 && <span className="msg-badge">{unread > 99 ? '99+' : unread}</span>}
+          </button>
+          <button className="home-user-mini" onClick={() => go('me')} aria-label="我的头像与资料" title={titleName || '学习者'}>
+            <span className={`home-avatar home-avatar-sm ${frameClassOf(dress?.avatarFrame)}`}>{avatar}</span>
           </button>
           <button className="home-coins" onClick={() => go('rewards')} title="积分与奖励">
             <span className="coin">✦</span>

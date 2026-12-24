@@ -5,6 +5,7 @@ import {
   Plus, Sparkles, BookX, Upload, BookOpen, ChevronRight, TrendingUp, ListChecks,
 } from 'lucide-react'
 import type { Tab } from '../App'
+import { DailyRewardCard } from '../components/Rewards'
 
 function startOfToday(): number {
   const d = new Date()
@@ -12,7 +13,7 @@ function startOfToday(): number {
   return d.getTime()
 }
 
-export function HomePage({ go }: { go: (tab: Tab, courseId?: string | null) => void }) {
+export function HomePage({ go }: { go: (tab: Tab, courseId?: string | null, section?: string) => void }) {
   const courses = useLiveQuery(() => db.courses.orderBy('createdAt').reverse().toArray(), [], [])
   const questions = useLiveQuery(() => db.questions.toArray(), [], [])
   const todayHistory = useLiveQuery(
@@ -51,6 +52,8 @@ export function HomePage({ go }: { go: (tab: Tab, courseId?: string | null) => v
           <div className="hero-sub">广东开放大学 · 课程与题库</div>
         </div>
       </div>
+
+      <DailyRewardCard go={go} />
 
       <div className="stats-grid">
         <div className="stat-card">

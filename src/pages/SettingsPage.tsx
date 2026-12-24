@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, Sun, Moon, Monitor, Type, Film, Volume2, PawPrint, LayoutGrid, BookOpen, Check } from 'lucide-react'
 import { DEFAULT_PREFS, loadPrefs, savePrefs, normalizePrefs, playTone, type Prefs, type ThemePref, type ThemePref as TP } from '../lib/prefs'
+import { QUICK_ACTIONS } from '../lib/nav'
+import { getQuickActions, setQuickActions } from '../db/appdata'
 import { APP_VERSION } from '../version'
 
 const THEME_OPTIONS: { id: ThemePref; label: string; icon: typeof Sun; desc: string }[] = [
@@ -18,6 +20,12 @@ const LAYOUT_OPTIONS: { id: Prefs['homeLayout']; label: string; desc: string }[]
 
 export function SettingsPage({ onBack, notify }: { onBack: () => void; notify: (m: string) => void }) {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs())
+  const [quick, setQuick] = useState<string[]>([])
+  useEffect(() => { void getQuickActions().then(setQuick) }, [])
+  const toggleQuick = async (id: string) => {
+    const next = quick.includes(id) ? quick.filter((x) => x !== id) : (quick.length >= 8 ? quick : [...quick, id])
+    setQuick(next); await setQuickActions(next)
+  }
 
   const update = (patch: Partial<Prefs>) => {
     const next = normalizePrefs({ ...prefs, ...patch })
@@ -116,6 +124,18 @@ export function SettingsPage({ onBack, notify }: { onBack: () => void; notify: (
             {prefs.homeLayout === o.id && <Check size={18} className="set-check" />}
           </button>
         ))}
+      </div>
+
+      <div className="section-title"><span>常用功能设置（首页快捷入口）</span><span className="set-tag">QUICK</span></div>
+      <div className="set-group home-quick-settings">
+        {QUICK_ACTIONS.map((a) => (
+          <button key={a.id} className={`set-row ${quick.includes(a.id) ? 'active' : ''}`} onClick={() => toggleQuick(a.id)}>
+            <span className="icon-badge blue"><LayoutGrid size={17} /></span>
+            <div className="grow"><div className="title">{a.label}</div><div className="sub">{a.desc}</div></div>
+            {quick.includes(a.id) && <Check size={18} className="set-check" />}
+          </button>
+        ))}
+        <div className="permission-hint" style={{ padding: '6px 14px 12px' }}>最多选 8 个；选中的会显示在首页「常用功能」里。当前已选 {quick.length} 个。</div>
       </div>
 
       <div className="set-actions">

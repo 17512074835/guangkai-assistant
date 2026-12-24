@@ -456,6 +456,20 @@ export function MePage({
             <div className="sub">按关键词/课程/题型/核实状态/掌握状态找题，支持按错误次数排序</div>
           </div>
         </button>
+        <button className="list-row" onClick={() => go('quality')}>
+          <span className="icon-badge orange"><ShieldCheck size={18} /></span>
+          <div className="grow">
+            <div className="title">题库质量管理</div>
+            <div className="sub">全量质检 · 异常题目 · 编辑留痕与恢复 · 用户纠错反馈 · 题库统计</div>
+          </div>
+        </button>
+        <button className="list-row" onClick={() => go('review')}>
+          <span className="icon-badge green"><Sparkles size={18} /></span>
+          <div className="grow">
+            <div className="title">答案审核中心</div>
+            <div className="sub">联网搜题 + AI 审核建议 · 人工确认后才写入题库（原答案可恢复）</div>
+          </div>
+        </button>
         <button className="list-row" onClick={() => setConfirmClear(true)}>
           <span className="icon-badge red"><Trash2 size={18} /></span>
           <div className="grow">

@@ -8,8 +8,10 @@ import { CourseDetailPage } from './pages/CourseDetailPage'
 import { AnswerPage } from './pages/AnswerPage'
 import { WrongBookPage } from './pages/WrongBookPage'
 import { MePage } from './pages/MePage'
+import { ExamPage } from './pages/ExamPage'
+import { WeakAnalysisPage } from './pages/WeakAnalysisPage'
 
-export type Tab = 'home' | 'courses' | 'answer' | 'wrong' | 'me'
+export type Tab = 'home' | 'courses' | 'answer' | 'wrong' | 'me' | 'exam' | 'weak'
 
 const NAV: { tab: Tab; label: string; icon: typeof Home }[] = [
   { tab: 'home', label: '首页', icon: Home },
@@ -23,6 +25,9 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home')
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null)
   const [answerCourseId, setAnswerCourseId] = useState<string | null>(null)
+  const [examCourseId, setExamCourseId] = useState<string | null>(null)
+  const [weakCourseId, setWeakCourseId] = useState<string | null>(null)
+  const [kpRequest, setKpRequest] = useState<{ courseId: string; knowledgePoint: string; seq: number } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [dark, setDark] = useState<boolean>(() => {
     const saved = localStorage.getItem('gk-theme')
@@ -73,6 +78,8 @@ export default function App() {
 
   const go = (t: Tab, courseId: string | null = null) => {
     if (t === 'answer' && courseId !== null) setAnswerCourseId(courseId)
+    if (t === 'exam') { setExamCourseId(courseId); setTab(t); window.scrollTo({ top: 0 }); return }
+    if (t === 'weak') { setWeakCourseId(courseId); setTab(t); window.scrollTo({ top: 0 }); return }
     setTab(t)
     if (t === 'courses') setSelectedCourseId(courseId)
     window.scrollTo({ top: 0 })
@@ -103,7 +110,7 @@ export default function App() {
           ))}
         </nav>
         <div className="side-foot">
-          v0.5.1
+          v0.6.0
           <br />
           共 {courseCount} 门课程 · 数据保存在本机
         </div>
@@ -117,12 +124,32 @@ export default function App() {
               courseId={selectedCourseId}
               onBack={() => setSelectedCourseId(null)}
               notify={notify}
+              onWeakAnalysis={(id) => go('weak', id)}
             />
           ) : (
             <CoursesPage onOpen={(id) => setSelectedCourseId(id)} notify={notify} />
           ))}
-        {tab === 'answer' && <AnswerPage initialCourseId={answerCourseId} onCourseChange={setAnswerCourseId} />}
+        {tab === 'answer' && (
+          <AnswerPage
+            initialCourseId={answerCourseId}
+            onCourseChange={setAnswerCourseId}
+            kpRequest={kpRequest}
+            onKpHandled={() => setKpRequest(null)}
+            onStartExam={(courseId) => go('exam', courseId)}
+          />
+        )}
         {tab === 'wrong' && <WrongBookPage go={go} />}
+        {tab === 'exam' && <ExamPage initialCourseId={examCourseId} />}
+        {tab === 'weak' && weakCourseId && (
+          <WeakAnalysisPage
+            courseId={weakCourseId}
+            onBack={() => { setTab('courses'); setSelectedCourseId(weakCourseId) }}
+            onPractice={(courseId, knowledgePoint) => {
+              setKpRequest({ courseId, knowledgePoint, seq: Date.now() })
+              setTab('answer')
+            }}
+          />
+        )}
         {tab === 'me' && <MePage dark={dark} setDark={setDark} notify={notify} go={go} />}
 
         <nav className="tabbar" aria-label="主导航">

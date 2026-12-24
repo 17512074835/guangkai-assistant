@@ -1,0 +1,426 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { CheckCircle2, XCircle, ChevronLeft, ChevronRight, RotateCcw, Flag, ListChecks, AlertTriangle, Play } from 'lucide-react'
+import { db, startRound, submitAnswer, finishRound, ROUND_SIZE, type JudgeResult } from '../db'
+import { QUESTION_TYPE_LABELS, type Question, type Round } from '../db/types'
+
+interface Props {
+  initialCourseId?: string | null
+  onCourseChange?: (id: string | null) => void
+}
+
+function fmtTime(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const m = Math.floor(s / 60)
+  return `${m}:${String(s % 60).padStart(2, '0')}`
+}
+
+export function AnswerPage({ initialCourseId = null, onCourseChange }: Props) {
+  const [courseId, setCourseId] = useState<string | null>(initialCourseId ?? null)
+  const [round, setRound] = useState<Round | null>(null)
+  const [idx, setIdx] = useState(0)
+  const [mode, setMode] = useState<'normal' | 'wrong'>('normal')
+  const [startError, setStartError] = useState('')
+  const [starting, setStarting] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    setCourseId(initialCourseId ?? null)
+  }, [initialCourseId])
+
+  const courses = useLiveQuery(() => db.courses.orderBy('name').toArray(), [], [])
+  const allQuestions = useLiveQuery(() => db.questions.toArray(), [], [])
+  const wrongs = useLiveQuery(() => db.wrongQuestions.toArray(), [], [])
+
+  const counts = useMemo(() => {
+    const total = new Map<string, number>()
+    const wrongPending = new Map<string, number>()
+    for (const q of allQuestions ?? []) total.set(q.courseId, (total.get(q.courseId) ?? 0) + 1)
+    for (const w of wrongs ?? []) {
+      if (!w.mastered) wrongPending.set(w.courseId, (wrongPending.get(w.courseId) ?? 0) + 1)
+    }
+    return { total, wrongPending }
+  }, [allQuestions, wrongs])
+
+  const course = (courses ?? []).find((c) => c.id === courseId) ?? null
+
+  const begin = async (m: 'normal' | 'wrong' = 'normal') => {
+    if (!courseId || starting) return
+    setStartError('')
+    setStarting(true)
+    try {
+      const { round: r, poolSize } = await startRound(courseId, m)
+      if (r.questionIds.length === 0) {
+        setStartError(m === 'wrong' ? '这门课目前没有待复习的错题。' : '这门课还没有题目，请先到课程详情里添加或导入题目。')
+        return
+      }
+      setMode(m)
+      setRound(r)
+      setIdx(0)
+      setNotice(poolSize < ROUND_SIZE ? `当前题库只有 ${poolSize} 道题，本轮抽取全部 ${poolSize} 道。` : '')
+    } catch (e) {
+      setStartError(e instanceof Error ? e.message : '开始失败')
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  if (round) {
+    return (
+      <RoundView
+        round={round}
+        idx={idx}
+        setIdx={setIdx}
+        notice={notice}
+        onExit={async () => {
+          await finishRound(round.id)
+          setRound(null)
+          setNotice('')
+        }}
+        onRestart={async () => {
+          await finishRound(round.id)
+          setRound(null)
+          await begin(mode)
+        }}
+      />
+    )
+  }
+
+  // ---------- 选择课程 ----------
+  return (
+    <div className="page">
+      <div className="page-header">
+        <div>
+          <h1>开始刷题</h1>
+          <p className="subtitle">每轮从所选课程题库随机抽取 {ROUND_SIZE} 题</p>
+        </div>
+      </div>
+
+      <div className="card">
+        <label htmlFor="pick-course" style={{ fontWeight: 600, fontSize: 15 }}>选择课程</label>
+        <p className="permission-hint" style={{ marginBottom: 8 }}>只从所选课程的题库抽题，不会混入其他课程</p>
+        <select
+          id="pick-course"
+          className="input"
+          value={courseId ?? ''}
+          onChange={(e) => {
+            const v = e.target.value || null
+            setCourseId(v)
+            onCourseChange?.(v)
+            setStartError('')
+          }}
+        >
+          <option value="">请选择课程</option>
+          {(courses ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}（{counts.total.get(c.id) ?? 0} 题）
+            </option>
+          ))}
+        </select>
+        {course && (
+          <p className="permission-hint">
+            「{course.name}」共 {counts.total.get(course.id) ?? 0} 道题。开始后将随机打乱并抽取 {Math.min(ROUND_SIZE, counts.total.get(course.id) ?? 0)} 道；中途退出已作答记录会保留。
+          </p>
+        )}
+      </div>
+
+      {startError && (
+        <div className="form-error mt-12" role="alert">
+          {startError}
+        </div>
+      )}
+
+      {course && (counts.total.get(course.id) ?? 0) < ROUND_SIZE && (counts.total.get(course.id) ?? 0) > 0 && (
+        <p className="permission-hint" style={{ margin: '10px 4px 0' }}>
+          提示：该课程题库不足 {ROUND_SIZE} 题，本轮会抽取全部 {counts.total.get(course.id)} 题。
+        </p>
+      )}
+
+      <div className="sheet-actions" style={{ marginTop: 16, flexWrap: 'wrap' }}>
+        <button className="btn btn-primary" disabled={!courseId || starting} onClick={() => begin('normal')}>
+          <Play size={17} /> {starting ? '准备中…' : '开始刷题'}
+        </button>
+        <button
+          className="btn btn-secondary"
+          disabled={!courseId || starting || (counts.wrongPending.get(courseId) ?? 0) === 0}
+          onClick={() => begin('wrong')}
+        >
+          <Flag size={17} /> 刷本课错题（{courseId ? counts.wrongPending.get(courseId) ?? 0 : 0}）
+        </button>
+      </div>
+
+      {(courses ?? []).length === 0 && (
+        <div className="card mt-12">
+          <div className="center muted" style={{ padding: '8px 0' }}>还没有课程。先到「我的课程」添加一门课程，再回来刷题。</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** 刷题界面：题目、选项、提交、结果反馈、上下题、结束本轮 */
+function RoundView({
+  round,
+  idx,
+  setIdx,
+  notice,
+  onExit,
+  onRestart,
+}: {
+  round: Round
+  idx: number
+  setIdx: (n: number) => void
+  notice: string
+  onExit: () => void
+  onRestart: () => void
+}) {
+  const total = round.questionIds.length
+  const qid = round.questionIds[idx]
+  const question = useLiveQuery(() => db.questions.get(qid), [qid])
+  const answered = useLiveQuery(
+    () => db.answerHistory.where('roundId').equals(round.id).toArray(),
+    [round.id],
+    [],
+  )
+  const [selected, setSelected] = useState<string[]>([])
+  const [submitting, setSubmitting] = useState(false)
+  const [result, setResult] = useState<JudgeResult | null>(null)
+  const [error, setError] = useState('')
+  const startedAt = useRef(round.startedAt)
+
+  const histMap = useMemo(() => {
+    const m = new Map<string, (typeof answered)[number]>()
+    for (const a of answered ?? []) m.set(a.questionId, a)
+    return m
+  }, [answered])
+  const mine = histMap.get(qid)
+
+  useEffect(() => {
+    const prev = histMap.get(qid)
+    if (prev) {
+      setSelected(prev.userAnswer.split(''))
+      setResult(prev.pending ? 'pending' : prev.isCorrect ? 'correct' : 'wrong')
+    } else {
+      setSelected([])
+      setResult(null)
+    }
+    setError('')
+  }, [qid, histMap])
+
+  if (!question) {
+    return (
+      <div className="page">
+        <div className="card muted center">题目加载中…</div>
+      </div>
+    )
+  }
+
+  const q: Question = question
+  const doneCount = histMap.size
+  const correctCount = (answered ?? []).filter((a) => !a.pending && a.isCorrect).length
+  const finished = doneCount >= total
+
+  const toggle = (letter: string) => {
+    if (result !== null) return
+    if (q.type === 'multiple') {
+      setSelected((cur) => (cur.includes(letter) ? cur.filter((x) => x !== letter) : [...cur, letter].sort()))
+    } else {
+      setSelected([letter])
+    }
+  }
+
+  const submit = async () => {
+    if (selected.length === 0) {
+      setError(q.type === 'judge' ? '请选择对或错' : '请先选择答案')
+      return
+    }
+    if (submitting) return
+    setSubmitting(true)
+    setError('')
+    try {
+      const userAnswer = selected.join('')
+      const r = await submitAnswer({ roundId: round.id, courseId: round.courseId, questionId: q.id, userAnswer })
+      setResult(r.result)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '提交失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const optionList: { key: string; label: string; text: string }[] =
+    q.type === 'judge'
+      ? [
+          { key: '对', label: '对', text: '正确' },
+          { key: '错', label: '错', text: '错误' },
+        ]
+      : (q.options ?? []).map((opt, i) => {
+          const letter = String.fromCharCode(65 + i)
+          return { key: letter, label: letter, text: opt }
+        })
+
+  const correctKeys = q.type === 'judge' ? [q.correctAnswer] : (q.correctAnswer.match(/[A-H]/g) ?? [])
+  const pending = q.verificationStatus === 'unverified' || !q.correctAnswer.trim()
+
+  return (
+    <div className="page">
+      {/* 顶部：进度 + 计时 */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+        <button className="back-btn" onClick={onExit}>
+          <ChevronLeft size={20} /> 结束本轮
+        </button>
+        <div className="chip">
+          <ListChecks size={14} /> 第 {idx + 1} / {total} 题
+        </div>
+        <RoundTimer startedAt={startedAt.current} />
+      </div>
+      <div className="progress" aria-label={`已完成 ${doneCount} / ${total}`}>
+        <div className="progress-bar" style={{ width: `${total ? (doneCount / total) * 100 : 0}%` }} />
+      </div>
+      {notice && <p className="permission-hint" style={{ marginTop: 6 }}>{notice}</p>}
+
+      <div className="sheet-sub" style={{ margin: '10px 2px 0', fontSize: 15, fontWeight: 700, color: 'var(--text)', letterSpacing: 0 }}>
+        {round.mode === 'wrong' ? '错题模式' : '随机抽题'} · 已答 {doneCount} · 正确 {correctCount}
+      </div>
+
+      <div className="q-card" style={{ marginTop: 12 }}>
+        <div className="q-head">
+          <span className="chip blue">{QUESTION_TYPE_LABELS[q.type]}</span>
+          {pending && <span className="chip orange"><AlertTriangle size={12} /> 答案待核实</span>}
+          {mine && result !== null && (
+            <span className={`chip ${result === 'correct' ? 'green' : result === 'wrong' ? 'red' : 'orange'}`}>
+              {result === 'correct' ? '已答对' : result === 'wrong' ? '已答错' : '已作答（不判分）'}
+            </span>
+          )}
+        </div>
+        <h2 className="q-content">{q.content}</h2>
+
+        <div className="q-options" role={q.type === 'multiple' ? 'group' : 'radiogroup'} aria-label="选项">
+          {optionList.map((o) => {
+            const isSel = selected.includes(o.key)
+            const isRight = result !== null && correctKeys.includes(o.key)
+            const isWrongSel = result === 'wrong' && isSel && !correctKeys.includes(o.key)
+            const cls = ['option', isSel ? 'selected' : '', result !== null && isRight ? 'right' : '', isWrongSel ? 'wrong' : ''].join(' ').trim()
+            return (
+              <button
+                key={o.key}
+                type="button"
+                className={cls}
+                onClick={() => toggle(o.key)}
+                disabled={result !== null}
+                aria-pressed={isSel}
+              >
+                <span className="opt-mark">{o.label}</span>
+                <span className="opt-text">{o.text}</span>
+                {result !== null && isRight && <CheckCircle2 size={19} className="opt-icon right" />}
+                {isWrongSel && <XCircle size={19} className="opt-icon wrong" />}
+              </button>
+            )
+          })}
+        </div>
+
+        {q.type === 'multiple' && result === null && (
+          <p className="permission-hint">多选题：可选择多个选项，选全且不选错才算答对。</p>
+        )}
+
+        {error && <div className="form-error" style={{ marginTop: 10 }} role="alert">{error}</div>}
+
+        {result === null ? (
+          <button className="btn btn-primary btn-block" style={{ marginTop: 14 }} onClick={submit} disabled={selected.length === 0 || submitting}>
+            {submitting ? '提交中…' : '提交答案'}
+          </button>
+        ) : (
+          <div className={`result-box ${result === 'correct' ? 'correct' : result === 'wrong' ? 'wrong' : 'pending'}`} role="status">
+            <div className="result-title">
+              {result === 'correct' ? <><CheckCircle2 size={20} /> 回答正确</> : result === 'wrong' ? <><XCircle size={20} /> 回答错误</> : <><AlertTriangle size={20} /> 已作答，答案待核实（不判分）</>}
+            </div>
+            <div className="result-line">
+              正确答案：<b>{q.type === 'judge' ? q.correctAnswer : formatAnswer(q.type, q.correctAnswer, q.options)}</b>
+            </div>
+            {q.explanation && (
+              <div className="result-exp">
+                <span className="result-exp-label">解析</span>
+                {q.explanation}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 翻页 */}
+      <div className="nav-row">
+        <button className="btn btn-secondary" disabled={idx === 0} onClick={() => setIdx(idx - 1)}>
+          <ChevronLeft size={18} /> 上一题
+        </button>
+        {idx < total - 1 ? (
+          <button className="btn btn-primary" onClick={() => setIdx(idx + 1)}>
+            下一题 <ChevronRight size={18} />
+          </button>
+        ) : (
+          <button className="btn btn-primary" disabled={!finished && !mine} onClick={() => setIdx(total - 1)}>
+            {doneCount < total ? '还有 ' + (total - doneCount) + ' 题未答' : '已是最后一题'}
+          </button>
+        )}
+      </div>
+
+      {finished && <RoundSummary round={round} onRestart={onRestart} onExit={onExit} />}
+    </div>
+  )
+}
+
+function formatAnswer(type: string, ans: string, options: string[]): string {
+  if (type === 'judge') return ans
+  const letters = ans.match(/[A-H]/g) ?? []
+  if (!letters.length) return ans
+  return letters
+    .map((L) => {
+      const i = L.charCodeAt(0) - 65
+      return options[i] !== undefined ? `${L}. ${options[i]}` : L
+    })
+    .join('；')
+}
+
+function RoundTimer({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  return <span className="chip" style={{ fontVariantNumeric: 'tabular-nums' }}>用时 {fmtTime(now - startedAt)}</span>
+}
+
+function RoundSummary({ round, onRestart, onExit }: { round: Round; onRestart: () => void; onExit: () => void }) {
+  const all = useLiveQuery(() => db.answerHistory.where('roundId').equals(round.id).toArray(), [round.id], [])
+  const list = all ?? []
+  const total = round.questionIds.length
+  const answeredCount = list.length
+  const pendingCount = list.filter((a) => a.pending).length
+  const judged = list.filter((a) => !a.pending)
+  const correct = judged.filter((a) => a.isCorrect).length
+  const wrong = judged.filter((a) => !a.isCorrect).length
+  const rate = judged.length ? Math.round((correct / judged.length) * 100) : 0
+  const elapsed = Math.max(0, Date.now() - round.startedAt)
+
+  return (
+    <div className="card summary-card" id="round-summary">
+      <div className="section-title" style={{ margin: '0 0 10px' }}>本轮结果</div>
+      <div className="summary-grid">
+        <div><div className="v">{total}</div><div className="l">总题数</div></div>
+        <div><div className="v">{answeredCount}</div><div className="l">已作答</div></div>
+        <div><div className="v" style={{ color: 'var(--green)' }}>{correct}</div><div className="l">答对</div></div>
+        <div><div className="v" style={{ color: 'var(--red)' }}>{wrong}</div><div className="l">答错</div></div>
+        <div><div className="v">{rate}%</div><div className="l">正确率</div></div>
+        <div><div className="v">{fmtTime(elapsed)}</div><div className="l">用时</div></div>
+      </div>
+      {pendingCount > 0 && (
+        <p className="permission-hint">其中 {pendingCount} 题答案待核实，未参与判分。</p>
+      )}
+      <div className="sheet-actions" style={{ marginTop: 14 }}>
+        <button className="btn btn-secondary" onClick={onExit}>退出本轮</button>
+        <button className="btn btn-primary" onClick={onRestart}>
+          <RotateCcw size={16} /> 重新开始
+        </button>
+      </div>
+    </div>
+  )
+}

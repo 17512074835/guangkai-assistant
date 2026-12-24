@@ -11,8 +11,11 @@ import { MePage } from './pages/MePage'
 import { ExamPage } from './pages/ExamPage'
 import { WeakAnalysisPage } from './pages/WeakAnalysisPage'
 import { RewardsPage } from './components/Rewards'
+import { AdventureHome, PetPage, ChallengePage } from './pages/AdventurePages'
+import { AdventureMapPage, MedalsPage, DressPage, AiPartnerPage, YearReportPage } from './pages/AdventureMorePages'
+import type { AdventureSub } from './pages/AdventurePages'
 
-export type Tab = 'home' | 'courses' | 'answer' | 'wrong' | 'me' | 'exam' | 'weak' | 'rewards'
+export type Tab = 'home' | 'courses' | 'answer' | 'wrong' | 'me' | 'exam' | 'weak' | 'rewards' | 'adventure'
 
 const NAV: { tab: Tab; label: string; icon: typeof Home }[] = [
   { tab: 'home', label: '首页', icon: Home },
@@ -29,6 +32,8 @@ export default function App() {
   const [examCourseId, setExamCourseId] = useState<string | null>(null)
   const [weakCourseId, setWeakCourseId] = useState<string | null>(null)
   const [kpRequest, setKpRequest] = useState<{ courseId: string; knowledgePoint: string; seq: number } | null>(null)
+  const [advSub, setAdvSub] = useState<AdventureSub>('home')
+  const [advCourseId, setAdvCourseId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [dark, setDark] = useState<boolean>(() => {
     const saved = localStorage.getItem('gk-theme')
@@ -79,6 +84,11 @@ export default function App() {
 
   const go = (t: Tab, courseId: string | null = null, _section?: string) => {
     if (t === 'rewards') { setTab('rewards'); window.scrollTo({ top: 0 }); return }
+    if (t === 'adventure') {
+      if (typeof courseId === 'string' && courseId) { setAdvSub(courseId as AdventureSub); setAdvCourseId(null) }
+      else if (courseId && typeof courseId === 'object') { setAdvSub((courseId as any).sub ?? 'home'); setAdvCourseId((courseId as any).courseId ?? null) }
+      setTab('adventure'); window.scrollTo({ top: 0 }); return
+    }
     // 「我的奖励」入口：go('me', 'rewards') 直接打开奖励页
     if (t === 'me' && courseId === 'rewards') { setTab('rewards'); window.scrollTo({ top: 0 }); return }
     if (t === 'answer' && courseId !== null) setAnswerCourseId(courseId)
@@ -114,7 +124,7 @@ export default function App() {
           ))}
         </nav>
         <div className="side-foot">
-          v0.7.0
+          v0.9.0
           <br />
           共 {courseCount} 门课程 · 数据保存在本机
         </div>
@@ -154,7 +164,24 @@ export default function App() {
             }}
           />
         )}
-        {tab === 'me' && <MePage dark={dark} setDark={setDark} notify={notify} go={go} />}\n        {tab === 'rewards' && <RewardsPage onBack={() => go('home')} />}
+        {tab === 'me' && <MePage dark={dark} setDark={setDark} notify={notify} go={go} />}
+        {tab === 'rewards' && <RewardsPage onBack={() => go('home')} />}
+        {tab === 'adventure' && (
+          advSub === 'pet' ? <PetPage onBack={() => go('adventure', 'home')} /> :
+          advSub === 'challenge' ? <ChallengePage onBack={() => go('adventure', 'home')} /> :
+          advSub === 'map' && advCourseId ? (
+            <AdventureMapPage
+              courseId={advCourseId}
+              onBack={() => go('adventure', 'home')}
+              onPractice={(cid, levelKey) => { try { sessionStorage.setItem('gk-adv-level', JSON.stringify({ courseId: cid, levelKey })) } catch { /* ignore */ } go('answer', cid) }}
+            />
+          ) :
+          advSub === 'medals' ? <MedalsPage onBack={() => go('adventure', 'home')} /> :
+          advSub === 'dress' ? <DressPage onBack={() => go('adventure', 'home')} /> :
+          advSub === 'ai' ? <AiPartnerPage onBack={() => go('adventure', 'home')} notify={notify} /> :
+          advSub === 'report' ? <YearReportPage onBack={() => go('adventure', 'home')} /> :
+          <AdventureHome go={go} />
+        )}
 
         <nav className="tabbar" aria-label="主导航">
           {NAV.map((n) => (

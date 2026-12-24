@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import type {
-  AnswerEdit, AnswerHistory, Course, Exam, ExamResultItem, PlatformAnswerRecord, Question, Round, VerificationRecord, WrongQuestion,
+  AnswerEdit, AnswerHistory, AchievementRecord, Course, Exam, ExamResultItem, PlatformAnswerRecord, Question, RewardDay, RewardLedgerEntry, Round, VerificationRecord, WrongQuestion,
 } from './types'
 
 export class GuangKaiDB extends Dexie {
@@ -12,6 +12,9 @@ export class GuangKaiDB extends Dexie {
   exams!: Table<Exam, string>
   verifications!: Table<VerificationRecord, string>
   platformAnswers!: Table<PlatformAnswerRecord, string>
+  rewardDays!: Table<RewardDay, string>
+  rewardLedger!: Table<RewardLedgerEntry, string>
+  rewardAchievements!: Table<AchievementRecord, string>
   meta!: Table<{ key: string; value: unknown }, string>
 
   constructor(name = 'guangkai-assistant') {
@@ -43,6 +46,21 @@ export class GuangKaiDB extends Dexie {
       exams: '&id, courseId, status, startedAt',
       verifications: '&id, questionId, courseId, checkedAt',
       platformAnswers: '&id, questionId, courseId',
+      meta: '&key',
+    })
+    // v4：每日打卡与奖励系统（新增 rewardDays / rewardLedger / rewardAchievements 三张表；不改动已有数据）
+    this.version(4).stores({
+      courses: '&id, &name, createdAt, updatedAt',
+      questions: '&id, courseId, type, updatedAt',
+      wrongQuestions: '&id, courseId, questionId, [courseId+questionId], mastered, starred',
+      answerHistory: '&id, courseId, questionId, answeredAt, roundId, examId, [courseId+questionId]',
+      rounds: '&id, courseId, status, startedAt',
+      exams: '&id, courseId, status, startedAt',
+      verifications: '&id, questionId, courseId, checkedAt',
+      platformAnswers: '&id, questionId, courseId',
+      rewardDays: '&date, checkedInAt',
+      rewardLedger: '&id, date, at, type',
+      rewardAchievements: '&id, unlockedAt',
       meta: '&key',
     })
   }
@@ -120,13 +138,15 @@ export async function updateCourse(id: string, patch: { name?: string; descripti
 
 /** 删除课程，并级联删除其题目、错题、答题记录、刷题轮次（单事务，保证不残留孤儿数据） */
 export async function deleteCourse(id: string): Promise<void> {
-  await db.transaction('rw', db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, async () => {
+  const tables = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams]
+  await (db.transaction as any)('rw', tables, async () => {
     const cur = await db.courses.get(id)
     if (!cur) throw new NotFoundError('课程不存在')
     await db.questions.where('courseId').equals(id).delete()
     await db.wrongQuestions.where('courseId').equals(id).delete()
     await db.answerHistory.where('courseId').equals(id).delete()
     await db.rounds.where('courseId').equals(id).delete()
+    await db.exams.where('courseId').equals(id).delete()
     await db.courses.delete(id)
   })
 }
@@ -355,6 +375,16 @@ export async function submitAnswer(input: {
       }
     }
   })
+  // 有效答题奖励结算（已判分才算；待核实/未作答不触发；奖励出错不影响答题本身）
+  // 注意：同一题同一天重复作答只会算一次（rewardOnAnswer 内按 questionId 去重），不会刷分
+  if (!pending) {
+    try {
+      const { rewardOnAnswer } = await import('./reward')
+      await rewardOnAnswer(input.courseId, input.questionId)
+    } catch {
+      /* 奖励系统异常（例如系统时间被调早）不阻塞正常刷题 */
+    }
+  }
   return { result, correctAnswer: ca, wrongCount }
 }
 
@@ -563,6 +593,14 @@ export async function submitExam(examId: string, opts: { autoSubmit?: boolean } 
       }
     }
   })
+  // 模拟考试交卷奖励结算（判分过的题计入当日/累计答题，解锁「首次完成一次模拟考试」）
+  try {
+    const { rewardOnExamFinished } = await import('./reward')
+    const judgedIds = results.filter((r) => r.status !== 'pending').map((r) => r.questionId)
+    await rewardOnExamFinished(judgedIds, now)
+  } catch {
+    /* 奖励系统异常不影响考试结果 */
+  }
   return summarizeExamResults(results, elapsedMs)
 }
 
@@ -619,6 +657,12 @@ export async function gradeExamText(examId: string, questionId: string, grade: '
         id: newId('wrong'), courseId: exam.courseId, questionId,
         userAnswer: r.answer, correctAnswer: q.correctAnswer, errorCount: 1, mastered: false, createdAt: now, updatedAt: now,
       })
+    }
+    try {
+      const { rewardOnAnswer } = await import('./reward')
+      await rewardOnAnswer(exam.courseId, questionId, { now, wrongBookRedo: true })
+    } catch {
+      /* 奖励系统异常不影响考试自评 */
     }
   }
 }
@@ -711,12 +755,14 @@ export async function listPlatformAnswers(questionId: string): Promise<PlatformA
 
 /** 清理课程级联后遗留的孤儿数据（防御性维护） */
 export async function pruneOrphans(): Promise<void> {
-  await db.transaction('rw', db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, async () => {
+  const tables = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers]
+  await (db.transaction as any)('rw', tables, async () => {
     const ids = new Set((await db.courses.toArray()).map((c) => c.id))
     for (const q of await db.questions.toArray()) if (!ids.has(q.courseId)) await db.questions.delete(q.id)
     for (const w of await db.wrongQuestions.toArray()) if (!ids.has(w.courseId)) await db.wrongQuestions.delete(w.id)
     for (const a of await db.answerHistory.toArray()) if (!ids.has(a.courseId)) await db.answerHistory.delete(a.id)
     for (const r of await db.rounds.toArray()) if (!ids.has(r.courseId)) await db.rounds.delete(r.id)
+    for (const e of await db.exams.toArray()) if (!ids.has(e.courseId)) await db.exams.delete(e.id)
   })
 }
 
@@ -724,7 +770,7 @@ export async function pruneOrphans(): Promise<void> {
 
 export interface BackupFile {
   format: 'guangkai-assistant-backup'
-  version: 1 | 2 | 3
+  version: 1 | 2 | 3 | 4
   exportedAt: number
   courses: Course[]
   questions: Question[]
@@ -734,10 +780,13 @@ export interface BackupFile {
   exams?: Exam[]
   verifications?: VerificationRecord[]
   platformAnswers?: PlatformAnswerRecord[]
+  rewardDays?: RewardDay[]
+  rewardLedger?: RewardLedgerEntry[]
+  rewardAchievements?: AchievementRecord[]
 }
 
 export async function exportAll(): Promise<BackupFile> {
-  const [courses, questions, wrongQuestions, answerHistory, rounds, exams, verifications, platformAnswers] = await Promise.all([
+  const [courses, questions, wrongQuestions, answerHistory, rounds, exams, verifications, platformAnswers, rewardDays, rewardLedger, rewardAchievements] = await Promise.all([
     db.courses.toArray(),
     db.questions.toArray(),
     db.wrongQuestions.toArray(),
@@ -746,10 +795,13 @@ export async function exportAll(): Promise<BackupFile> {
     db.exams.toArray(),
     db.verifications.toArray(),
     db.platformAnswers.toArray(),
+    db.rewardDays.toArray(),
+    db.rewardLedger.toArray(),
+    db.rewardAchievements.toArray(),
   ])
   return {
     format: 'guangkai-assistant-backup',
-    version: 3,
+    version: 4,
     exportedAt: Date.now(),
     courses,
     questions,
@@ -759,6 +811,9 @@ export async function exportAll(): Promise<BackupFile> {
     exams,
     verifications,
     platformAnswers,
+    rewardDays,
+    rewardLedger,
+    rewardAchievements,
   }
 }
 
@@ -777,7 +832,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 export function validateBackup(raw: unknown): BackupFile {
   if (!isObj(raw)) throw new InvalidBackupError('文件内容不是对象')
   if (raw.format !== 'guangkai-assistant-backup') throw new InvalidBackupError('不是本应用的备份文件（format 不匹配）')
-  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3) throw new InvalidBackupError('不支持的备份版本')
+  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3 && raw.version !== 4) throw new InvalidBackupError('不支持的备份版本')
   const arr = (key: string, optional = false): unknown[] => {
     const v = raw[key]
     if (v === undefined && optional) return []
@@ -792,6 +847,9 @@ export function validateBackup(raw: unknown): BackupFile {
   const exams = arr('exams', true)
   const verifications = arr('verifications', true)
   const platformAnswers = arr('platformAnswers', true)
+  const rewardDays = arr('rewardDays', true)
+  const rewardLedger = arr('rewardLedger', true)
+  const rewardAchievements = arr('rewardAchievements', true)
 
   const courseIds = new Set<string>()
   courses.forEach((c, i) => {
@@ -877,6 +935,31 @@ export function validateBackup(raw: unknown): BackupFile {
     if (!courseIds.has(p.courseId)) throw new InvalidBackupError(`平台答案 ${p.id} 引用了不存在的课程`)
   })
 
+  rewardDays.forEach((d, i) => {
+    if (
+      !isObj(d) || !isStr(d.date) || !Array.isArray(d.answerIds) || !Array.isArray(d.reviewedIds) ||
+      !isObj(d.claimed) || !Array.isArray(d.streakMilestones) || !isNum(d.earned) || !isNum(d.updatedAt) ||
+      (d.checkedInAt !== undefined && !isNum(d.checkedInAt))
+    ) {
+      throw new InvalidBackupError(`第 ${i + 1} 条打卡记录不合法`)
+    }
+  })
+
+  rewardLedger.forEach((e, i) => {
+    if (
+      !isObj(e) || !isStr(e.id) || !isStr(e.date) || !isNum(e.at) || !isStr(e.type) ||
+      !isNum(e.delta) || !isStr(e.note) || !isNum(e.balanceAfter)
+    ) {
+      throw new InvalidBackupError(`第 ${i + 1} 条积分流水不合法`)
+    }
+  })
+
+  rewardAchievements.forEach((a, i) => {
+    if (!isObj(a) || !isStr(a.id) || !isStr(a.title) || !isNum(a.unlockedAt)) {
+      throw new InvalidBackupError(`第 ${i + 1} 条成就记录不合法`)
+    }
+  })
+
   return raw as unknown as BackupFile
 }
 
@@ -891,6 +974,9 @@ export interface ImportResult {
   addedExams: number
   addedVerifications: number
   addedPlatformAnswers: number
+  addedRewardDays: number
+  addedRewardLedger: number
+  addedRewardAchievements: number
 }
 
 /**
@@ -909,9 +995,9 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
     names.add(k)
   }
 
-  const result: ImportResult = { addedCourses: 0, skippedCourses: 0, addedQuestions: 0, skippedQuestions: 0, addedWrongQuestions: 0, addedRounds: 0, addedAnswerHistory: 0, addedExams: 0, addedVerifications: 0, addedPlatformAnswers: 0 }
+  const result: ImportResult = { addedCourses: 0, skippedCourses: 0, addedQuestions: 0, skippedQuestions: 0, addedWrongQuestions: 0, addedRounds: 0, addedAnswerHistory: 0, addedExams: 0, addedVerifications: 0, addedPlatformAnswers: 0, addedRewardDays: 0, addedRewardLedger: 0, addedRewardAchievements: 0 }
 
-  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers]
+  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.meta]
   await (db.transaction as any)('rw', ALL_TABLES, async () => {
     const existingCourses = await db.courses.toArray()
     const existingIds = new Set(existingCourses.map((c) => c.id))
@@ -997,6 +1083,30 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
       existingPlatformIds.add(p.id)
       result.addedPlatformAnswers += 1
     }
+
+    // 奖励数据：打卡按本地日期去重（同一天已存在则跳过，避免重复发奖）；流水/成就按 id 去重
+    const existingRewardDates = new Set((await db.rewardDays.toArray()).map((d) => d.date))
+    for (const d of backup.rewardDays ?? []) {
+      if (existingRewardDates.has(d.date)) continue
+      await db.rewardDays.add(d)
+      existingRewardDates.add(d.date)
+      result.addedRewardDays += 1
+    }
+    for (const e of backup.rewardLedger ?? []) {
+      if (await db.rewardLedger.get(e.id)) continue
+      await db.rewardLedger.add(e)
+      result.addedRewardLedger += 1
+    }
+    for (const a of backup.rewardAchievements ?? []) {
+      if (await db.rewardAchievements.get(a.id)) continue
+      await db.rewardAchievements.add(a)
+      result.addedRewardAchievements += 1
+    }
+    // 奖励防回拨时钟：取已存在的最大值，避免导入旧备份后时间回退
+    const clockRec = await db.meta.get('reward-clock')
+    const curFloor = (clockRec?.value as { floor?: number } | undefined)?.floor ?? 0
+    const importedFloor = Math.max(0, ...(backup.rewardLedger ?? []).map((e) => e.at), ...(backup.rewardDays ?? []).map((d) => d.updatedAt))
+    if (importedFloor > curFloor) await db.meta.put({ key: 'reward-clock', value: { floor: importedFloor } })
   })
 
   return result
@@ -1004,7 +1114,7 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
 
 /** 清空全部本地数据（仅用于「我的」页人工确认重置） */
 export async function clearAllData(): Promise<void> {
-  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers]
+  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers, db.rewardDays, db.rewardLedger, db.rewardAchievements, db.meta]
   await (db.transaction as any)('rw', ALL_TABLES, async () => {
     await db.questions.clear()
     await db.wrongQuestions.clear()
@@ -1013,6 +1123,10 @@ export async function clearAllData(): Promise<void> {
     await db.exams.clear()
     await db.verifications.clear()
     await db.platformAnswers.clear()
+    await db.rewardDays.clear()
+    await db.rewardLedger.clear()
+    await db.rewardAchievements.clear()
+    await db.meta.clear()
     await db.courses.clear()
   })
 }

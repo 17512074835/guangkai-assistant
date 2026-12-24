@@ -18,10 +18,12 @@ import { lazy, Suspense } from 'react'
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const StatsPage = lazy(() => import('./pages/StatsPage').then((m) => ({ default: m.StatsPage })))
 const SearchPage = lazy(() => import('./pages/SearchPage').then((m) => ({ default: m.SearchPage })))
+const QualityPages = lazy(() => import('./pages/QualityPages').then((m) => ({ default: m.QualityPages })))
+const ReviewCenterPage = lazy(() => import('./pages/ReviewCenterPage').then((m) => ({ default: m.ReviewCenterPage })))
 import { APP_VERSION } from './version'
 import { loadPrefs, savePrefs, normalizePrefs, applyPrefs, resolveDark, systemDark, type Prefs } from './lib/prefs'
 
-export type Tab = 'home' | 'courses' | 'answer' | 'wrong' | 'me' | 'exam' | 'weak' | 'rewards' | 'adventure' | 'settings' | 'stats' | 'search'
+export type Tab = 'home' | 'courses' | 'answer' | 'wrong' | 'me' | 'exam' | 'weak' | 'rewards' | 'adventure' | 'settings' | 'stats' | 'search' | 'quality' | 'review'
 
 const NAV: { tab: Tab; label: string; icon: typeof Home }[] = [
   { tab: 'home', label: '首页', icon: Home },
@@ -47,6 +49,8 @@ export default function App() {
   const [kpRequest, setKpRequest] = useState<{ courseId: string; knowledgePoint: string; seq: number } | null>(null)
   const [advSub, setAdvSub] = useState<AdventureSub>('home')
   const [advCourseId, setAdvCourseId] = useState<string | null>(null)
+  const [qualityArg, setQualityArg] = useState<any>({ sub: 'home' })
+  const [reviewQuestionId, setReviewQuestionId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs())
   const [sysDark, setSysDark] = useState<boolean>(() => systemDark())
@@ -104,6 +108,8 @@ export default function App() {
 
   const go = (t: Tab, courseId: any = null, _section?: string) => {
     if (t === 'rewards') { setTab('rewards'); window.scrollTo({ top: 0 }); return }
+    if (t === 'quality') { setQualityArg(typeof courseId === 'object' && courseId ? courseId : { sub: 'home' }); setTab('quality'); window.scrollTo({ top: 0 }); return }
+    if (t === 'review') { setReviewQuestionId(typeof courseId === 'string' ? courseId : (courseId?.questionId ?? null)); setTab('review'); window.scrollTo({ top: 0 }); return }
     if (t === 'adventure') {
       if (typeof courseId === 'string' && courseId) { setAdvSub(courseId as AdventureSub); setAdvCourseId(null) }
       else if (courseId && typeof courseId === 'object') { setAdvSub(courseId.sub ?? 'home'); setAdvCourseId(courseId.courseId ?? null) }
@@ -193,6 +199,8 @@ export default function App() {
         {tab === 'settings' && <Suspense fallback={<div className="page"><div className="card muted center">加载设置…</div></div>}><SettingsPage onBack={() => go('home')} notify={notify} /></Suspense>}
         {tab === 'stats' && <Suspense fallback={<div className="page"><div className="card muted center">正在统计…</div></div>}><StatsPage onBack={() => go('home')} go={go} /></Suspense>}
         {tab === 'search' && <Suspense fallback={<div className="page"><div className="card muted center">加载搜索…</div></div>}><SearchPage onBack={() => go('home')} go={go} /></Suspense>}
+        {tab === 'quality' && <Suspense fallback={<div className="page"><div className="card muted center">加载题库质量管理…</div></div>}><QualityPages sub={qualityArg?.sub ?? 'home'} initialFilter={qualityArg?.filter} initialCourseId={qualityArg?.courseId} go={go} notify={notify} /></Suspense>}
+        {tab === 'review' && <Suspense fallback={<div className="page"><div className="card muted center">加载答案审核中心…</div></div>}><ReviewCenterPage go={go} notify={notify} questionId={reviewQuestionId} /></Suspense>}
         {tab === 'adventure' && (
           advSub === 'pet' ? <PetPage onBack={() => go('adventure', 'home')} /> :
           advSub === 'challenge' ? <ChallengePage onBack={() => go('adventure', 'home')} /> :

@@ -1,17 +1,22 @@
-/** 混合式个人中心（v1.2）：顶部身份 + 学习数据卡片 + 分组二级页面入口 */
+/** v1.2.2 个人中心主页面：顶部身份（支持自定义头像/背景）+ 分组入口 */
+import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  IdCard, ShieldCheck, Cloud, GraduationCap, Palette, Database, Info, ChevronRight, User, LogIn, UserPlus, LogOut,
-  Star, Bell, History, Clock, Coins, MessageSquare, RefreshCw,
+  IdCard, ShieldCheck, Cloud, GraduationCap, Palette, Database, Info, ChevronRight, LogIn, UserPlus,
+  Star, Bell, History, Clock, Coins, MessageSquare, RefreshCw, Pencil, ImagePlus, Check,
 } from 'lucide-react'
 import { db } from '../db'
-import { getProfile, listMessages, listRecentVisits, listFavorites } from '../db/appdata'
-import { currentAccount, authMode } from '../lib/auth'
+import { getProfile, listMessages, recordVisit } from '../db/appdata'
+import { saveProfile } from '../db/appdata'
+import { currentAccount } from '../lib/auth'
 import { cloudConfigured } from '../lib/cloud'
 import { getRewardSummary } from '../db/reward'
 import { navigate } from '../lib/router'
 import { APP_VERSION } from '../version'
 import type { Tab } from '../App'
+import { backgroundStyle } from '../lib/customize'
+
+export interface CenterStats { history: number; wrongs: number; rate: number | null; days: number }
 
 export function useMeHeader() {
   const profile = useLiveQuery(() => getProfile(), [], null as any)
@@ -26,13 +31,62 @@ export function useMeHeader() {
   return { profile, account, summary, stats }
 }
 
+/** 我的页面顶部身份卡（头像/昵称/等级/积分/学习数据） */
+export function MeHero({ profile, summary, stats, account }: { profile: any; summary: any; stats: CenterStats; account: any }) {
+  const bg = profile?.centerBackground
+  const hasBg = bg && bg.type !== 'default'
+  const bgStyle = hasBg ? backgroundStyle(bg) : {}
+  return (
+    <div className={`me-hero ${hasBg ? 'has-custom-bg' : ''}`} style={bgStyle}>
+      {hasBg && <div className="me-hero-scrim" aria-hidden="true" />}
+      <div className="me-hero-inner">
+      <div className="me-hero-top">
+        <div className="me-avatar">
+          {profile?.avatarImage
+            ? <img src={profile.avatarImage} alt="我的头像" className="me-avatar-img" />
+            : (profile?.avatar ?? '🎓')}
+        </div>
+        <div className="me-hero-info">
+          <div className="me-name">{profile?.nickname || '学习者'} <span className="chip purple">{summary?.level.name ?? '学习新手'}</span></div>
+          <div className="me-account-line">
+            {account ? <span className="me-dot ok" /> : <span className="me-dot" />}
+            {account ? `${account.mode === 'cloud' ? '云端账号' : '本地账号'} · ${account.email}` : '本地模式 · 未登录账号'}
+          </div>
+        </div>
+        <button className="me-coin-btn" onClick={() => navigate('me/rewards')}><span>✦</span> {summary?.totalPoints ?? 0}</button>
+      </div>
+      <div className="me-stats">
+        <button onClick={() => navigate('me/history')}><b>{stats.history}</b><span>累计答题</span></button>
+        <button onClick={() => navigate('grow/overview')}><b>{stats.rate === null ? '—' : stats.rate + '%'}</b><span>正确率</span></button>
+        <button onClick={() => navigate('grow/overview')}><b>{stats.days}</b><span>学习天数</span></button>
+        <button onClick={() => navigate('grow/review-plan')}><b>{summary?.streak ?? 0}</b><span>连续打卡</span></button>
+      </div>
+      <div className="me-hero-actions">
+        <button className="btn btn-secondary btn-sm" onClick={() => navigate('me/customize')}><ImagePlus size={14} /> 头像与背景</button>
+        {account ? (
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate('me/account')}><ShieldCheck size={14} /> 账号与安全</button>
+        ) : (
+          <>
+            <button className="btn btn-primary btn-sm" onClick={() => navigate('welcome')}><LogIn size={14} /> 登录 / 注册</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => navigate('me/account')}><UserPlus size={14} /> 绑定账号</button>
+          </>
+        )}
+        <button className="btn btn-secondary btn-sm" onClick={() => navigate('me/sync')}><Cloud size={14} /> 云端同步</button>
+      </div>
+      </div>
+    </div>
+  )
+}
+
 export function MeCenter({ dark: _dark, setDark: _setDark, notify: _notify, go: _go }: { dark: boolean; setDark: (v: boolean) => void; notify: (m: string) => void; go: (tab: Tab, courseId?: any, section?: string) => any }) {
   const { profile, account, summary, stats } = useMeHeader()
   const unread = useLiveQuery(() => listMessages().then((l) => l.filter((m) => !m.read).length), [], 0)
+  const [goCustom, setGoCustom] = useState(false)
   const groups: { title: string; icon: any; items: { icon: any; title: string; desc: string; path: string; badge?: string }[] }[] = [
     {
       title: '个人资料', icon: IdCard, items: [
-        { icon: IdCard, title: profile?.nickname || '学习者', desc: `头像 ${profile?.avatar ?? '🎓'} · 昵称 · 简介 · 账号信息`, path: 'me/profile' },
+        { icon: IdCard, title: profile?.nickname || '学习者', desc: `${profile?.avatarImage ? '自定义头像' : '头像 ' + (profile?.avatar ?? '🎓')} · 昵称 · 简介 · 账号信息`, path: 'me/profile' },
+        { icon: ImagePlus, title: '头像与背景', desc: '上传头像（可裁剪/缩放）· 个人中心背景（内置素材/图片/渐变/纯色）· 恢复默认', path: 'me/customize' },
       ],
     },
     {
@@ -68,44 +122,18 @@ export function MeCenter({ dark: _dark, setDark: _setDark, notify: _notify, go: 
     },
     {
       title: '其他', icon: Info, items: [
-        { icon: RefreshCw, title: '更新记录', desc: 'v1.2 全站升级 · 历史版本说明', path: 'me/about' },
+        { icon: RefreshCw, title: '更新记录', desc: `v1.2.2 返回修复 · 头像与背景 · 卡通宠物 · 历史版本说明`, path: 'me/about' },
         { icon: MessageSquare, title: '意见反馈', desc: '关于软件与反馈入口', path: 'me/about' },
         { icon: Info, title: `关于 · v${APP_VERSION}`, desc: 'PWA 离线可用 · 数据保存在本机 IndexedDB', path: 'me/about' },
       ],
     },
   ]
+  void goCustom; void setGoCustom; void saveProfile; void recordVisit; void Check; void Pencil
   return (
     <div className="page me-center">
       <h1 className="sr-only">我的</h1>
-      <div className="me-hero">
-        <div className="me-hero-top">
-          <div className="me-avatar">{profile?.avatar ?? '🎓'}</div>
-          <div className="me-hero-info">
-            <div className="me-name">{profile?.nickname || '学习者'} <span className="chip purple">{summary?.level.name ?? '学习新手'}</span></div>
-            <div className="me-account-line">
-              {account ? <span className="me-dot ok" /> : <span className="me-dot" />}
-              {account ? `${account.mode === 'cloud' ? '云端账号' : '本地账号'} · ${account.email}` : '本地模式 · 未登录账号'}
-            </div>
-          </div>
-          <button className="me-coin-btn" onClick={() => navigate('me/rewards')}><span>✦</span> {summary?.totalPoints ?? 0}</button>
-        </div>
-        <div className="me-stats">
-          <button onClick={() => navigate('me/history')}><b>{stats.history}</b><span>累计答题</span></button>
-          <button onClick={() => navigate('grow/overview')}><b>{stats.rate === null ? '—' : stats.rate + '%'}</b><span>正确率</span></button>
-          <button onClick={() => navigate('grow/overview')}><b>{stats.days}</b><span>学习天数</span></button>
-          <button onClick={() => navigate('grow/review-plan')}><b>{summary?.streak ?? 0}</b><span>连续打卡</span></button>
-        </div>
-        <div className="me-hero-actions">
-          {account ? (
-            <button className="btn btn-secondary btn-sm" onClick={() => navigate('me/account')}><ShieldCheck size={14} /> 账号与安全</button>
-          ) : (
-            <>
-              <button className="btn btn-primary btn-sm" onClick={() => navigate('welcome')}><LogIn size={14} /> 登录 / 注册</button>
-              <button className="btn btn-secondary btn-sm" onClick={() => navigate('me/account')}><UserPlus size={14} /> 绑定账号</button>
-            </>
-          )}
-          <button className="btn btn-secondary btn-sm" onClick={() => navigate('me/sync')}><Cloud size={14} /> 云端同步</button>
-        </div>
+      <div className="me-hero-wrap">
+        <MeHero profile={profile} summary={summary} stats={stats} account={account} />
       </div>
 
       {groups.map((g) => (
@@ -141,5 +169,3 @@ export function SubHeader({ title, desc, backTo = true, right }: { title: string
     </div>
   )
 }
-
-void listRecentVisits; void listFavorites; void authMode; void LogOut; void currentAccount; void User

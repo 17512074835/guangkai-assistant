@@ -90,10 +90,11 @@ function cleanAnswer(raw: string): { letter: string; text: string } | null {
     const letters = (m[1].toUpperCase().match(/[A-H]/g) ?? []).join('')
     return { letter: letters, text: normSpace(m[2] ?? '') }
   }
-  // 形如 "C（分销渠道调查）" / "B. 销售商品、提供服务" / "D"
-  m = /^([A-H])\s*[.．、]?\s*(?:[（(](.*)[）)]|(.*))?$/.exec(a)
+  // 形如 "C（分销渠道调查）" / "B. 销售商品、提供服务" / "D" / "b. 以上都对"（小写字母也可）
+  // 字母后面必须是点、括号、空白或结尾，避免把 "Electronic Commerce" 误当成字母 E
+  m = /^([A-Ha-h])(?:\s*[.．、]\s*(.*)|\s*[（(](.*)[）)]|\s*$)/.exec(a)
   if (m) {
-    return { letter: m[1], text: normSpace(m[2] ?? m[3] ?? '') }
+    return { letter: m[1].toUpperCase(), text: normSpace(m[2] ?? m[3] ?? '') }
   }
   return { letter: '', text: a }
 }
@@ -309,6 +310,20 @@ export function parseQuestionsFromText(text: string, sourceName = ''): ParsedQue
         if (hit >= 0) correctAnswer = String.fromCharCode(65 + hit)
       }
     }
+    // 选择题：正确答案如果写成「选项内容」而不是字母（如答案：Electronic Commerce），按内容反查字母
+    if (options.length > 0 && answerLine) {
+      const letterTok = /^[A-H](?:\s*[、,，]?\s*[A-H])*$/.test(answerLine.trim())
+      if (!letterTok) {
+        const target = normSpace(answerLine.replace(/^[A-H]\s*[.．、]\s*/, ''))
+        const exact = options.findIndex((o) => normSpace(o) === target)
+        if (exact >= 0) correctAnswer = String.fromCharCode(65 + exact)
+        else if (answerText) {
+          const t2 = normSpace(answerText)
+          const ex2 = options.findIndex((o) => normSpace(o) === t2)
+          if (ex2 >= 0) correctAnswer = String.fromCharCode(65 + ex2)
+        }
+      }
+    }
     // 判断题答案若写成“√（对）”等已被处理；如果没匹配上但 answerLine 是“对/错”
     if (answerLine && /^(对|错|正确|错误)$/.test(answerLine.trim())) {
       correctAnswer = /对|正确/.test(answerLine) ? '对' : '错'
@@ -319,6 +334,14 @@ export function parseQuestionsFromText(text: string, sourceName = ''): ParsedQue
     const explanation = [pointLines.length ? `考点：${pointLines.join(' ')}` : '', explainLines.join(' ')].filter(Boolean).join('\n')
     stem = normSpace(stem)
 
+    // 选择题答案必须是合法字母；如果答案落在选项范围外，视为无法核实，避免判分永远错
+    if (type === 'single' || type === 'multiple') {
+      const letters = (correctAnswer.match(/[A-H]/g) ?? [])
+      if (letters.length === 0 || letters.some((L) => L.charCodeAt(0) - 65 >= options.length)) {
+        correctAnswer = ''
+        issues.push('答案无法对应选项，已标为待核实')
+      }
+    }
     if (!stem) issues.push('题干为空')
     if (!answerLine) issues.push('未找到答案')
     if ((type === 'single' || type === 'multiple') && options.length < 2) issues.push('选项不足 2 个')

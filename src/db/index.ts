@@ -1,5 +1,7 @@
 import Dexie, { type Table } from 'dexie'
-import type { AnswerHistory, Course, Question, Round, WrongQuestion } from './types'
+import type {
+  AnswerEdit, AnswerHistory, Course, Exam, ExamResultItem, PlatformAnswerRecord, Question, Round, VerificationRecord, WrongQuestion,
+} from './types'
 
 export class GuangKaiDB extends Dexie {
   courses!: Table<Course, string>
@@ -7,11 +9,14 @@ export class GuangKaiDB extends Dexie {
   wrongQuestions!: Table<WrongQuestion, string>
   answerHistory!: Table<AnswerHistory, string>
   rounds!: Table<Round, string>
+  exams!: Table<Exam, string>
+  verifications!: Table<VerificationRecord, string>
+  platformAnswers!: Table<PlatformAnswerRecord, string>
   meta!: Table<{ key: string; value: unknown }, string>
 
   constructor(name = 'guangkai-assistant') {
     super(name)
-    // 版本升级：以后新增字段/索引时加 version(3)…，不要修改已有版本
+    // 版本升级：以后新增字段/索引时加 version(4)…，不要修改已有版本
     this.version(1).stores({
       courses: '&id, &name, createdAt, updatedAt',
       questions: '&id, courseId, type, updatedAt',
@@ -26,6 +31,18 @@ export class GuangKaiDB extends Dexie {
       wrongQuestions: '&id, courseId, questionId, [courseId+questionId], mastered',
       answerHistory: '&id, courseId, questionId, answeredAt, roundId, [courseId+questionId]',
       rounds: '&id, courseId, status, startedAt',
+      meta: '&key',
+    })
+    // v3：新增模拟考试、答案核查表；错题收藏标记；答题历史增加 examId 索引（仅新增，不改动已有数据）
+    this.version(3).stores({
+      courses: '&id, &name, createdAt, updatedAt',
+      questions: '&id, courseId, type, updatedAt',
+      wrongQuestions: '&id, courseId, questionId, [courseId+questionId], mastered, starred',
+      answerHistory: '&id, courseId, questionId, answeredAt, roundId, examId, [courseId+questionId]',
+      rounds: '&id, courseId, status, startedAt',
+      exams: '&id, courseId, status, startedAt',
+      verifications: '&id, questionId, courseId, checkedAt',
+      platformAnswers: '&id, questionId, courseId',
       meta: '&key',
     })
   }
@@ -139,6 +156,35 @@ export async function updateQuestion(id: string, patch: Partial<Omit<Question, '
   return updated
 }
 
+/**
+ * 修改题目答案并保留修改历史（原答案、初始答案都不丢）。
+ * action 标明来源：manual-edit 人工编辑 / adopt-check 采用联网核查答案 / adopt-platform 采用平台截图答案
+ */
+export async function changeAnswer(
+  id: string,
+  input: { to: string; action: AnswerEdit['action']; note: string; verificationStatus?: Question['verificationStatus'] },
+): Promise<Question> {
+  const cur = await db.questions.get(id)
+  if (!cur) throw new NotFoundError('题目不存在')
+  const now = Date.now()
+  const from = cur.correctAnswer
+  if (from === input.to && !input.verificationStatus) return cur
+  const history = [...(cur.answerHistory ?? [])]
+  if (from !== input.to) {
+    history.push({ at: now, from, to: input.to, action: input.action, note: input.note })
+  }
+  const updated: Question = {
+    ...cur,
+    originalAnswer: cur.originalAnswer ?? from,
+    correctAnswer: input.to,
+    answerHistory: history,
+    verificationStatus: input.verificationStatus ?? cur.verificationStatus,
+    updatedAt: now,
+  }
+  await db.questions.put(updated)
+  return updated
+}
+
 export async function deleteQuestion(id: string): Promise<void> {
   await db.transaction('rw', db.questions, db.wrongQuestions, db.answerHistory, async () => {
     await db.wrongQuestions.where('questionId').equals(id).delete()
@@ -187,6 +233,30 @@ export async function startRound(courseId: string, mode: 'normal' | 'wrong' = 'n
     id: newId('round'),
     courseId,
     mode,
+    questionIds: picked.map((q) => q.id),
+    status: 'in_progress',
+    startedAt: Date.now(),
+  }
+  await db.rounds.add(round)
+  return { round, poolSize: pool.length }
+}
+
+/**
+ * 按知识点开始一轮刷题（只从当前课程该知识点的题里随机抽 50 题）。
+ * 知识点归类规则与 WeakAnalysisPage.inferKnowledgePoint 保持一致。
+ */
+export async function startKnowledgePointRound(
+  courseId: string,
+  knowledgePoint: string,
+  classify: (q: Question) => string,
+): Promise<{ round: Round; poolSize: number }> {
+  const all = await db.questions.where('courseId').equals(courseId).toArray()
+  const pool = all.filter((q) => classify(q) === knowledgePoint)
+  const picked = shuffle(pool).slice(0, ROUND_SIZE)
+  const round: Round = {
+    id: newId('round'),
+    courseId,
+    mode: 'normal',
     questionIds: picked.map((q) => q.id),
     status: 'in_progress',
     startedAt: Date.now(),
@@ -306,6 +376,339 @@ export async function finishRound(roundId: string): Promise<void> {
   await db.rounds.put({ ...r, status: 'finished', finishedAt: Date.now() })
 }
 
+// ---------------- 错题收藏 / 重测已掌握 ----------------
+
+/** 收藏 / 取消收藏重点错题 */
+export async function toggleWrongStar(id: string): Promise<WrongQuestion> {
+  const cur = await db.wrongQuestions.get(id)
+  if (!cur) throw new NotFoundError('错题不存在')
+  const updated = { ...cur, starred: !cur.starred, updatedAt: Date.now() }
+  await db.wrongQuestions.put(updated)
+  return updated
+}
+
+/** 重新测试已经掌握的错题：把 mastered 置回 false，使其重新进入错题模式 */
+export async function reopenWrongQuestion(id: string): Promise<void> {
+  const cur = await db.wrongQuestions.get(id)
+  if (!cur) throw new NotFoundError('错题不存在')
+  await db.wrongQuestions.put({ ...cur, mastered: false, updatedAt: Date.now() })
+}
+
+/** 一道题的历史答题情况（时间倒序） */
+export async function getQuestionAnswerHistory(courseId: string, questionId: string): Promise<AnswerHistory[]> {
+  const list = await db.answerHistory.where('[courseId+questionId]').equals([courseId, questionId]).toArray()
+  return list.sort((a, b) => b.answeredAt - a.answeredAt)
+}
+
+// ---------------- 模拟考试 ----------------
+
+export interface ExamConfig {
+  courseId: string
+  durationMinutes?: number
+  questionCount?: number
+}
+
+/**
+ * 开始一场模拟考试：只从当前课程随机抽题（默认 50 题，不足则全部）。
+ * 交卷前不判分，作答草稿保存在 exam 上。
+ */
+export async function startExam(cfg: ExamConfig): Promise<{ exam: Exam; poolSize: number }> {
+  const { courseId } = cfg
+  const durationMinutes = Math.max(1, Math.round(cfg.durationMinutes ?? 60))
+  const count = Math.max(1, Math.min(200, Math.round(cfg.questionCount ?? ROUND_SIZE)))
+  const pool = await db.questions.where('courseId').equals(courseId).toArray()
+  const picked = shuffle(pool).slice(0, count)
+  const now = Date.now()
+  const exam: Exam = {
+    id: newId('exam'),
+    courseId,
+    title: `模拟考试 ${new Date(now).toLocaleString('zh-CN')}`,
+    durationMinutes,
+    questionIds: picked.map((q) => q.id),
+    status: 'in_progress',
+    startedAt: now,
+    answers: {},
+  }
+  await db.exams.add(exam)
+  return { exam, poolSize: pool.length }
+}
+
+export async function saveExamAnswers(examId: string, answers: Record<string, { answer: string; flagged?: boolean }>): Promise<void> {
+  const cur = await db.exams.get(examId)
+  if (!cur || cur.status !== 'in_progress') return
+  await db.exams.put({ ...cur, answers })
+}
+
+export async function getExam(examId: string): Promise<Exam | undefined> {
+  return db.exams.get(examId)
+}
+
+export async function listExams(courseId?: string, limit = 50): Promise<Exam[]> {
+  const all = courseId
+    ? await db.exams.where('courseId').equals(courseId).toArray()
+    : await db.exams.toArray()
+  return all.sort((a, b) => b.startedAt - a.startedAt).slice(0, limit)
+}
+
+export interface ExamSubmitSummary {
+  total: number
+  answered: number
+  correct: number
+  wrong: number
+  pending: number
+  /** 需要人工自评的题数（简答/填空，有答案但未自评） */
+  selfAssess: number
+  rate: number
+  elapsedMs: number
+}
+
+function judgeOf(q: Question, userAnswer: string): { correctAnswer: string; status: ExamResultItem['status']; pending: boolean } {
+  const ca = q.correctAnswer.trim()
+  const pending = q.verificationStatus === 'unverified' || !ca || isTextType(q)
+  const ua = userAnswer.trim()
+  if (q.type === 'judge') {
+    return { correctAnswer: ca, status: pending ? 'pending' : normalizeJudge(ua) === normalizeJudge(ca) ? 'correct' : 'wrong', pending }
+  }
+  if (q.type === 'single' || q.type === 'multiple') {
+    return { correctAnswer: ca, status: pending ? 'pending' : normalizeMulti(ua) === normalizeMulti(ca) ? 'correct' : 'wrong', pending }
+  }
+  return { correctAnswer: ca, status: 'pending', pending }
+}
+
+function isTextType(q: Question): boolean {
+  return q.type === 'short' || q.type === 'fill'
+}
+
+/**
+ * 交卷：统一判分 + 写入答题历史 + 维护错题本 + 保存考试结果。
+ * 规则：
+ * - 单选/多选/判断：与标准答案比对自动判分；答案待核实 → pending 不判分
+ * - 简答/填空：参考答案有且未标待核实 → 交卷后为 pending（等待人工自评）；之后用 selfGradeExam 自评
+ * - 未作答的题：记为错误（但不写入错题本？按常规考试，未作答算错并计入错题）
+ */
+export async function submitExam(examId: string, opts: { autoSubmit?: boolean } = {}): Promise<ExamSubmitSummary> {
+  const exam = await db.exams.get(examId)
+  if (!exam) throw new NotFoundError('考试不存在')
+  if (exam.status === 'finished' && exam.results) {
+    return summarizeExamResults(exam.results, exam.elapsedMs ?? 0)
+  }
+  const now = Date.now()
+  const questions = await db.questions.bulkGet(exam.questionIds)
+  const results: ExamResultItem[] = []
+  for (let i = 0; i < exam.questionIds.length; i++) {
+    const qid = exam.questionIds[i]
+    const q = questions[i]
+    const saved = exam.answers?.[qid]
+    const ua = (saved?.answer ?? '').trim()
+    if (!q) {
+      results.push({ questionId: qid, answer: ua, correctAnswer: '', status: 'pending', selfGrade: null })
+      continue
+    }
+    if (!ua) {
+      // 未作答：计为答错（简答/填空没写也算未答 → 记错）
+      results.push({ questionId: qid, answer: '', correctAnswer: q.correctAnswer, status: 'wrong' })
+      continue
+    }
+    const j = judgeOf(q, ua)
+    results.push({
+      questionId: qid, answer: ua, correctAnswer: j.correctAnswer, status: j.status,
+      selfGrade: isTextType(q) && q.verificationStatus !== 'unverified' && q.correctAnswer.trim() ? null : undefined,
+    } as ExamResultItem)
+  }
+
+  const elapsedMs = Math.max(0, (opts.autoSubmit ? Math.min(now, exam.startedAt + exam.durationMinutes * 60000) : now) - exam.startedAt)
+
+  await db.transaction('rw', db.exams, db.answerHistory, db.wrongQuestions, async () => {
+    const cur = await db.exams.get(examId)
+    if (!cur || cur.status === 'finished') return
+    const updated: Exam = {
+      ...cur,
+      status: 'finished',
+      finishedAt: opts.autoSubmit ? exam.startedAt + exam.durationMinutes * 60000 : now,
+      elapsedMs,
+      results,
+    }
+    await db.exams.put(updated)
+
+    for (const r of results) {
+      const q = questions[exam.questionIds.indexOf(r.questionId)]
+      if (!q) continue
+      if (r.status === 'pending') continue // 未判分不写错题本
+      const isCorrect = r.status === 'correct'
+      const ca = r.correctAnswer
+      await db.answerHistory.add({
+        id: newId('ans'),
+        courseId: exam.courseId,
+        questionId: r.questionId,
+        examId,
+        userAnswer: r.answer,
+        correctAnswer: ca,
+        isCorrect,
+        answeredAt: now,
+      })
+      const existing = await db.wrongQuestions.where('[courseId+questionId]').equals([exam.courseId, r.questionId]).first()
+      if (isCorrect) {
+        if (existing && !existing.mastered) {
+          await db.wrongQuestions.put({ ...existing, userAnswer: r.answer, correctAnswer: ca, mastered: true, updatedAt: now })
+        }
+      } else {
+        if (existing) {
+          await db.wrongQuestions.put({ ...existing, userAnswer: r.answer, correctAnswer: ca, errorCount: existing.errorCount + 1, mastered: false, updatedAt: now })
+        } else {
+          await db.wrongQuestions.add({
+            id: newId('wrong'), courseId: exam.courseId, questionId: r.questionId,
+            userAnswer: r.answer, correctAnswer: ca, errorCount: 1, mastered: false, createdAt: now, updatedAt: now,
+          })
+        }
+      }
+    }
+  })
+  return summarizeExamResults(results, elapsedMs)
+}
+
+function summarizeExamResults(results: ExamResultItem[], elapsedMs: number): ExamSubmitSummary {
+  const correct = results.filter((r) => r.status === 'correct').length
+  const wrong = results.filter((r) => r.status === 'wrong').length
+  const pending = results.filter((r) => r.status === 'pending').length
+  const judged = correct + wrong
+  const total = results.length
+  const rate = judged ? Math.round((correct / judged) * 100) : 0
+  return {
+    total,
+    answered: results.filter((r) => r.answer.trim()).length,
+    correct, wrong, pending,
+    selfAssess: results.filter((r) => r.selfGrade === null).length,
+    rate,
+    elapsedMs,
+  }
+}
+
+/**
+ * 考试后对简答/填空题人工自评：更新 exam.results 中的 selfGrade，并补写答题历史/错题本。
+ */
+export async function gradeExamText(examId: string, questionId: string, grade: 'correct' | 'wrong'): Promise<void> {
+  const exam = await db.exams.get(examId)
+  if (!exam || !exam.results) throw new NotFoundError('考试不存在')
+  const idx = exam.results.findIndex((r) => r.questionId === questionId)
+  if (idx < 0) return
+  const r = exam.results[idx]
+  if (r.selfGrade !== null) return // 只有等待自评的简答/填空题可以自评
+  const q = await db.questions.get(questionId)
+  const now = Date.now()
+  const results = exam.results.slice()
+  results[idx] = { ...r, selfGrade: grade, status: grade === 'correct' ? 'correct' : 'wrong' }
+  await db.exams.put({ ...exam, results })
+  if (q) {
+    await db.answerHistory.add({
+      id: newId('ans'),
+      courseId: exam.courseId,
+      questionId,
+      examId,
+      userAnswer: r.answer,
+      correctAnswer: q.correctAnswer,
+      isCorrect: grade === 'correct',
+      answeredAt: now,
+    })
+    const existing = await db.wrongQuestions.where('[courseId+questionId]').equals([exam.courseId, questionId]).first()
+    if (grade === 'correct') {
+      if (existing && !existing.mastered) await db.wrongQuestions.put({ ...existing, mastered: true, updatedAt: now })
+    } else if (existing) {
+      await db.wrongQuestions.put({ ...existing, errorCount: existing.errorCount + 1, mastered: false, updatedAt: now })
+    } else {
+      await db.wrongQuestions.add({
+        id: newId('wrong'), courseId: exam.courseId, questionId,
+        userAnswer: r.answer, correctAnswer: q.correctAnswer, errorCount: 1, mastered: false, createdAt: now, updatedAt: now,
+      })
+    }
+  }
+}
+
+/** 删除一场模拟考试记录（仅删考试本身，不动答题历史与错题） */
+export async function deleteExam(examId: string): Promise<void> {
+  await db.exams.delete(examId)
+}
+
+// ---------------- 答案核查记录 / 平台答案 ----------------
+
+export async function saveVerificationRecord(rec: VerificationRecord): Promise<void> {
+  await db.verifications.add(rec)
+}
+
+export async function latestVerification(questionId: string): Promise<VerificationRecord | undefined> {
+  const list = await db.verifications.where('questionId').equals(questionId).toArray()
+  if (!list.length) return undefined
+  return list.sort((a, b) => b.checkedAt - a.checkedAt)[0]
+}
+
+export async function listVerifications(courseId: string): Promise<VerificationRecord[]> {
+  const list = await db.verifications.where('courseId').equals(courseId).toArray()
+  return list.sort((a, b) => b.checkedAt - a.checkedAt)
+}
+
+export async function deleteVerification(id: string): Promise<void> {
+  await db.verifications.delete(id)
+}
+
+/**
+ * 采用核查答案（仅当用户明确确认后才调用）：写入题目答案与核查状态，并记录修改历史与原答案。
+ */
+export async function adoptVerification(rec: VerificationRecord, confirm: true): Promise<Question> {
+  if (!confirm) throw new Error('需要明确确认才能采用核查答案')
+  const q = await db.questions.get(rec.questionId)
+  if (!q) throw new NotFoundError('题目不存在')
+  const status = rec.verdict === 'official' ? 'verified-official' : rec.verdict === 'cross' ? 'cross-checked' : rec.verdict === 'single' ? 'single-source' : q.verificationStatus
+  const updated = await changeAnswer(q.id, { to: rec.suggestedAnswer, action: 'adopt-check', note: rec.summary.slice(0, 200), verificationStatus: status })
+  await db.verifications.put({ ...rec, adopted: true, adoptedAt: Date.now() })
+  return updated
+}
+
+/**
+ * 保存平台公布的答案/考试反馈截图（最高优先级来源）：保存记录并立即作为题目的标准答案。
+ * 调用方必须由用户明确确认（界面按钮「这是平台公布的答案，采用」）。
+ */
+export async function savePlatformAnswer(input: {
+  questionId: string
+  courseId: string
+  answer: string
+  note: string
+  imageDataUrl?: string
+}): Promise<PlatformAnswerRecord> {
+  const q = await db.questions.get(input.questionId)
+  if (!q) throw new NotFoundError('题目不存在')
+  if (q.courseId !== input.courseId) throw new NotFoundError('题目不属于当前课程')
+  const now = Date.now()
+  const rec: PlatformAnswerRecord = {
+    id: newId('plat'),
+    questionId: input.questionId,
+    courseId: input.courseId,
+    answer: input.answer.trim(),
+    note: input.note.trim(),
+    imageDataUrl: input.imageDataUrl,
+    addedAt: now,
+  }
+  await db.platformAnswers.add(rec)
+  const updated = await changeAnswer(q.id, {
+    to: rec.answer,
+    action: 'adopt-platform',
+    note: input.note ? `平台答案：${input.note.slice(0, 100)}` : '平台公布的答案',
+    verificationStatus: 'platform-confirmed',
+  })
+  await db.verifications.add({
+    id: newId('vr'), questionId: q.id, courseId: q.courseId, checkedAt: now,
+    verdict: 'official', originalAnswer: q.correctAnswer, suggestedAnswer: rec.answer,
+    summary: `采用平台公布答案${input.note ? '：' + input.note.slice(0, 60) : ''}（最高优先级）`,
+    sources: [{ title: '平台公布答案 / 考试反馈' + (input.note ? `：${input.note}` : ''), url: '', kind: 'official', answer: rec.answer, snippet: input.note }],
+    mode: 'single', adopted: true, adoptedAt: now,
+  })
+  void updated
+  return rec
+}
+
+export async function listPlatformAnswers(questionId: string): Promise<PlatformAnswerRecord[]> {
+  const list = await db.platformAnswers.where('questionId').equals(questionId).toArray()
+  return list.sort((a, b) => b.addedAt - a.addedAt)
+}
+
 /** 清理课程级联后遗留的孤儿数据（防御性维护） */
 export async function pruneOrphans(): Promise<void> {
   await db.transaction('rw', db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, async () => {
@@ -321,32 +724,41 @@ export async function pruneOrphans(): Promise<void> {
 
 export interface BackupFile {
   format: 'guangkai-assistant-backup'
-  version: 1 | 2
+  version: 1 | 2 | 3
   exportedAt: number
   courses: Course[]
   questions: Question[]
   wrongQuestions: WrongQuestion[]
   answerHistory: AnswerHistory[]
   rounds?: Round[]
+  exams?: Exam[]
+  verifications?: VerificationRecord[]
+  platformAnswers?: PlatformAnswerRecord[]
 }
 
 export async function exportAll(): Promise<BackupFile> {
-  const [courses, questions, wrongQuestions, answerHistory, rounds] = await Promise.all([
+  const [courses, questions, wrongQuestions, answerHistory, rounds, exams, verifications, platformAnswers] = await Promise.all([
     db.courses.toArray(),
     db.questions.toArray(),
     db.wrongQuestions.toArray(),
     db.answerHistory.toArray(),
     db.rounds.toArray(),
+    db.exams.toArray(),
+    db.verifications.toArray(),
+    db.platformAnswers.toArray(),
   ])
   return {
     format: 'guangkai-assistant-backup',
-    version: 2,
+    version: 3,
     exportedAt: Date.now(),
     courses,
     questions,
     wrongQuestions,
     answerHistory,
     rounds,
+    exams,
+    verifications,
+    platformAnswers,
   }
 }
 
@@ -365,7 +777,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 export function validateBackup(raw: unknown): BackupFile {
   if (!isObj(raw)) throw new InvalidBackupError('文件内容不是对象')
   if (raw.format !== 'guangkai-assistant-backup') throw new InvalidBackupError('不是本应用的备份文件（format 不匹配）')
-  if (raw.version !== 1 && raw.version !== 2) throw new InvalidBackupError('不支持的备份版本')
+  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3) throw new InvalidBackupError('不支持的备份版本')
   const arr = (key: string, optional = false): unknown[] => {
     const v = raw[key]
     if (v === undefined && optional) return []
@@ -377,6 +789,9 @@ export function validateBackup(raw: unknown): BackupFile {
   const wrongQuestions = arr('wrongQuestions')
   const answerHistory = arr('answerHistory')
   const rounds = arr('rounds', true)
+  const exams = arr('exams', true)
+  const verifications = arr('verifications', true)
+  const platformAnswers = arr('platformAnswers', true)
 
   const courseIds = new Set<string>()
   courses.forEach((c, i) => {
@@ -433,6 +848,35 @@ export function validateBackup(raw: unknown): BackupFile {
     if (!courseIds.has(r.courseId)) throw new InvalidBackupError(`刷题轮次 ${r.id} 引用了不存在的课程`)
   })
 
+  exams.forEach((e, i) => {
+    if (
+      !isObj(e) || !isStr(e.id) || !isStr(e.courseId) || !isStr(e.title) || !Array.isArray(e.questionIds) || !e.questionIds.every(isStr) ||
+      !isNum(e.durationMinutes) || !isStr(e.status) || !isNum(e.startedAt) ||
+      (e.elapsedMs !== undefined && !isNum(e.elapsedMs)) ||
+      (e.results !== undefined && (!Array.isArray(e.results) || !e.results.every((r) => isObj(r) && isStr(r.questionId) && isStr(r.answer) && isStr(r.status))))
+    ) {
+      throw new InvalidBackupError(`第 ${i + 1} 条模拟考试记录不合法`)
+    }
+    if (!courseIds.has(e.courseId)) throw new InvalidBackupError(`模拟考试 ${e.id} 引用了不存在的课程`)
+  })
+
+  verifications.forEach((v, i) => {
+    if (
+      !isObj(v) || !isStr(v.id) || !isStr(v.questionId) || !isStr(v.courseId) || !isStr(v.verdict) ||
+      !isNum(v.checkedAt) || !isStr(v.originalAnswer) || !isStr(v.suggestedAnswer) || !isStr(v.summary) ||
+      !Array.isArray(v.sources)
+    ) {
+      throw new InvalidBackupError(`第 ${i + 1} 条核查记录不合法`)
+    }
+  })
+
+  platformAnswers.forEach((p, i) => {
+    if (!isObj(p) || !isStr(p.id) || !isStr(p.questionId) || !isStr(p.courseId) || !isStr(p.answer) || !isNum(p.addedAt)) {
+      throw new InvalidBackupError(`第 ${i + 1} 条平台答案记录不合法`)
+    }
+    if (!courseIds.has(p.courseId)) throw new InvalidBackupError(`平台答案 ${p.id} 引用了不存在的课程`)
+  })
+
   return raw as unknown as BackupFile
 }
 
@@ -444,6 +888,9 @@ export interface ImportResult {
   addedWrongQuestions: number
   addedRounds: number
   addedAnswerHistory: number
+  addedExams: number
+  addedVerifications: number
+  addedPlatformAnswers: number
 }
 
 /**
@@ -462,9 +909,10 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
     names.add(k)
   }
 
-  const result: ImportResult = { addedCourses: 0, skippedCourses: 0, addedQuestions: 0, skippedQuestions: 0, addedWrongQuestions: 0, addedRounds: 0, addedAnswerHistory: 0 }
+  const result: ImportResult = { addedCourses: 0, skippedCourses: 0, addedQuestions: 0, skippedQuestions: 0, addedWrongQuestions: 0, addedRounds: 0, addedAnswerHistory: 0, addedExams: 0, addedVerifications: 0, addedPlatformAnswers: 0 }
 
-  await db.transaction('rw', db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, async () => {
+  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers]
+  await (db.transaction as any)('rw', ALL_TABLES, async () => {
     const existingCourses = await db.courses.toArray()
     const existingIds = new Set(existingCourses.map((c) => c.id))
     const existingNames = new Map(existingCourses.map((c) => [c.name.trim().toLowerCase(), c]))
@@ -472,6 +920,9 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
     const existingWrongIds = new Set((await db.wrongQuestions.toArray()).map((w) => w.id))
     const existingHistoryIds = new Set((await db.answerHistory.toArray()).map((a) => a.id))
     const existingRoundIds = new Set((await db.rounds.toArray()).map((r) => r.id))
+    const existingExamIds = new Set((await db.exams.toArray()).map((r) => r.id))
+    const existingVerificationIds = new Set((await db.verifications.toArray()).map((r) => r.id))
+    const existingPlatformIds = new Set((await db.platformAnswers.toArray()).map((r) => r.id))
 
     const activeCourseIds = new Set<string>() // 备份里真正生效的课程 id
 
@@ -525,6 +976,27 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
       existingHistoryIds.add(a.id)
       result.addedAnswerHistory += 1
     }
+
+    for (const e of backup.exams ?? []) {
+      if (!activeCourseIds.has(e.courseId) || existingExamIds.has(e.id)) continue
+      await db.exams.add(e)
+      existingExamIds.add(e.id)
+      result.addedExams += 1
+    }
+
+    for (const v of backup.verifications ?? []) {
+      if (!activeCourseIds.has(v.courseId) || existingVerificationIds.has(v.id)) continue
+      await db.verifications.add(v)
+      existingVerificationIds.add(v.id)
+      result.addedVerifications += 1
+    }
+
+    for (const p of backup.platformAnswers ?? []) {
+      if (!activeCourseIds.has(p.courseId) || existingPlatformIds.has(p.id)) continue
+      await db.platformAnswers.add(p)
+      existingPlatformIds.add(p.id)
+      result.addedPlatformAnswers += 1
+    }
   })
 
   return result
@@ -532,11 +1004,15 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
 
 /** 清空全部本地数据（仅用于「我的」页人工确认重置） */
 export async function clearAllData(): Promise<void> {
-  await db.transaction('rw', db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, async () => {
+  const ALL_TABLES = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams, db.verifications, db.platformAnswers]
+  await (db.transaction as any)('rw', ALL_TABLES, async () => {
     await db.questions.clear()
     await db.wrongQuestions.clear()
     await db.answerHistory.clear()
     await db.rounds.clear()
+    await db.exams.clear()
+    await db.verifications.clear()
+    await db.platformAnswers.clear()
     await db.courses.clear()
   })
 }

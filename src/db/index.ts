@@ -206,6 +206,8 @@ export async function submitAnswer(input: {
   courseId: string
   questionId: string
   userAnswer: string
+  /** 简答/填空题的自评结果（题目没有自动判分依据） */
+  selfGrade?: 'correct' | 'wrong'
 }): Promise<{ result: JudgeResult; correctAnswer: string; wrongCount: number; already?: boolean }> {
   const q = await db.questions.get(input.questionId)
   if (!q || q.courseId !== input.courseId) throw new NotFoundError('题目不存在或不属于当前课程')
@@ -226,9 +228,11 @@ export async function submitAnswer(input: {
   const now = Date.now()
   const ua = input.userAnswer.trim()
   const ca = q.correctAnswer.trim()
+  const selfGraded = q.type === 'short' || q.type === 'fill'
   const userNorm = q.type === 'judge' ? normalizeJudge(ua) : q.type === 'single' || q.type === 'multiple' ? normalizeMulti(ua) : ua
   const corrNorm = q.type === 'judge' ? normalizeJudge(ca) : q.type === 'single' || q.type === 'multiple' ? normalizeMulti(ca) : ca
-  const isCorrect = !pending && userNorm === corrNorm
+  // 简答/填空：参考答案只用于对照，由用户自评对错；其余题型自动判分
+  const isCorrect = !pending && (selfGraded && input.selfGrade ? input.selfGrade === 'correct' : userNorm === corrNorm)
   const result: JudgeResult = pending ? 'pending' : isCorrect ? 'correct' : 'wrong'
 
   let wrongCount = 0

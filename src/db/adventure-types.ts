@@ -28,7 +28,29 @@ export interface PetState {
   growth: PetGrowthLog
   /** 签到经验是否已发（按本地日期） */
   checkinExpDate?: string
+  /** v1.2.2 原创卡通形象（cat/dog/rabbit/fox/bear/dragon 等）；缺省按旧 species 显示。仅改外观，不影响等级经验 */
+  artSpecies?: string
+  /** v1.2.2 自定义上传/手绘宠物图片（dataURL，优先于 artSpecies 显示） */
+  customArt?: string
   createdAt: number
+}
+
+/** v1.2.2 六种原创卡通形象（仅外观，不改成长数据） */
+export const PET_ART_SPECIES: { id: string; name: string; desc: string }[] = [
+  { id: 'cat', name: '小猫', desc: '好奇宝宝，喜欢陪你一起看书' },
+  { id: 'dog', name: '小狗', desc: '忠诚伙伴，你学习时它在旁边守着' },
+  { id: 'rabbit', name: '小兔', desc: '安静乖巧，最爱在书堆里打盹' },
+  { id: 'fox', name: '小狐', desc: '机灵鬼，擅长发现易错点' },
+  { id: 'bear', name: '小熊', desc: '慢热但踏实，陪你稳稳进步' },
+  { id: 'dragon', name: '小龙', desc: '神气的小龙，知识点越学越亮' },
+]
+
+/** 旧 species → 默认卡通形象（用于无 artSpecies 的历史宠物） */
+export function defaultArtOf(species: string): string {
+  if (species === 'jiaolong') return 'dragon'
+  if (species === 'fenghuang') return 'fenghuang'
+  // 旧版默认「团子」没有专属卡通形象 → 默认显示小猫（外观而已，物种名与成长数据不变）
+  return 'cat'
 }
 
 export const PET_STAGES: { stage: PetStage; name: string; minExp: number }[] = [
@@ -85,6 +107,13 @@ export const PET_INTERACTIONS = [
   { id: 'play', label: '一起玩', emoji: '🎯', reply: '开心地转了个圈圈！' },
   { id: 'study', label: '一起学习', emoji: '📖', reply: '端端正正坐好，陪你一起看书。' },
 ] as const
+
+export type PetVisualAction = 'idle' | 'happy' | 'sleep' | 'eat' | 'levelup'
+
+/** 互动 → 宠物动作：摸摸头/玩耍 → 开心，喂食 → 进食，一起学习 → 待机看书 */
+export const PET_ACTION_BY_INTERACTION: Record<string, PetVisualAction> = {
+  pet: 'happy', feed: 'eat', play: 'happy', study: 'idle',
+}
 
 /** 宠物成长阶段：返回当前阶段、下一阶段和经验进度 0~1 */
 export function petStageOf(exp: number): { stage: PetStage; name: string; minExp: number; next: { name: string; minExp: number } | null; progress: number } {
@@ -341,7 +370,7 @@ export interface YearReport {
   trend: { month: number; answers: number }[]
   medals: { id: string; title: string; at: number }[]
   level: { name: string; points: number }
-  pet: { name: string; emoji: string; stage: string; exp: number } | null
+  pet: { name: string; emoji: string; artSpecies?: string; customArt?: string; stage: string; exp: number } | null
   totalPoints: number
   totalCheckins: number
   streak: number

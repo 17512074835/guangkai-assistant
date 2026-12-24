@@ -11,6 +11,7 @@ import type { PetView } from '../db/adventure'
 import type { Prefs } from '../lib/prefs'
 import { APP_VERSION } from '../version'
 import { QUICK_ACTIONS } from '../lib/nav'
+import { PetFigure } from '../components/PetArt'
 import { listRecentVisits, getQuickActions } from '../db/appdata'
 import { navigate } from '../lib/router'
 
@@ -233,7 +234,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
       {petOn && pet && layout !== 'focus' && (
         <section className={`home-pet ${pet.mood === 'miss-you' ? 'miss' : ''}`}>
           <button className={`home-pet-main ${prefs.animations ? 'bob' : ''}`} onClick={() => go('adventure', 'pet')}>
-            <span className="home-pet-emoji">{pet.emoji}</span>
+            <span className="home-pet-emoji"><PetFigure artSpecies={pet.artSpecies} species={pet.pet.species} stage={pet.stage.stage} skin={pet.pet.skin} customArt={pet.customArt} action={pet.mood === 'happy' ? 'happy' : 'idle'} size={62} still={!prefs.animations} /></span>
             <span className="home-pet-meta">
               <span className="home-pet-name">{pet.pet.name} <i className={`chip stage-${pet.stage.stage}`}>{pet.stage.name}</i></span>
               <span className="home-pet-mood">{pet.moodText}</span>

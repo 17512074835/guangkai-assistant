@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeft, BookOpen, Pencil, Plus, Upload, FileDown, Search, PencilLine, Trash2, Link2, ShieldCheck } from 'lucide-react'
 import { db, addQuestion, deleteQuestion, updateCourse, updateQuestion, findDuplicateQuestion } from '../db'
 import { QUESTION_TYPE_LABELS, VERIFICATION_LABELS, type Question, type QuestionType, type VerificationStatus } from '../db/types'
+import { QUALITY_LABELS } from '../db/quality-types'
 import { PdfImportSheet } from '../components/PdfImportSheet'
 import { HtmlImportSheet } from '../components/HtmlImportSheet'
 import { VerifySheet, BatchVerifyPanel } from '../components/VerifySheets'
@@ -231,7 +232,7 @@ export function CourseDetailPage({
                 <div className="title" style={{ whiteSpace: 'normal', fontWeight: 500, lineHeight: 1.4 }}>{q.content}</div>
                 <div className="sub" style={{ whiteSpace: 'normal' }}>
                   {QUESTION_TYPE_LABELS[q.type]} · 答案：{q.correctAnswer || '答案待核实'}
-                  {q.verificationStatus === 'unverified' && '（答案待核实）'}
+                  {q.verificationStatus === 'unverified' && '（答案待核实）'}{q.qualityStatus && q.qualityStatus !== 'normal' && q.qualityStatus !== 'manual-ok' && '（' + QUALITY_LABELS[q.qualityStatus] + '）'}
                 </div>
                 {q.options.length > 0 && (
                   <div className="sub" style={{ whiteSpace: 'normal', marginTop: 4 }}>

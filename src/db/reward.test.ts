@@ -303,7 +303,7 @@ describe('奖励与旧数据兼容 / 备份恢复', () => {
     for (let i = 0; i < 10; i++) await submitAnswer({ courseId: course.id, questionId: questions[i].id, userAnswer: 'A' })
     const { exportAll, importBackup } = await import('./index')
     const backup = await exportAll()
-    expect(backup.version).toBe(6)
+    expect(backup.version).toBe(7)
     expect(backup.rewardDays?.length).toBeGreaterThan(0)
     expect(backup.rewardLedger?.length).toBeGreaterThan(0)
     expect(backup.rewardAchievements?.length).toBeGreaterThan(0)

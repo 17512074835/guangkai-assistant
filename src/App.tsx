@@ -199,7 +199,9 @@ export default function App() {
         {tab === 'settings' && <Suspense fallback={<div className="page"><div className="card muted center">加载设置…</div></div>}><SettingsPage onBack={() => go('home')} notify={notify} /></Suspense>}
         {tab === 'stats' && <Suspense fallback={<div className="page"><div className="card muted center">正在统计…</div></div>}><StatsPage onBack={() => go('home')} go={go} /></Suspense>}
         {tab === 'search' && <Suspense fallback={<div className="page"><div className="card muted center">加载搜索…</div></div>}><SearchPage onBack={() => go('home')} go={go} /></Suspense>}
-        {tab === 'quality' && <Suspense fallback={<div className="page"><div className="card muted center">加载题库质量管理…</div></div>}><QualityPages sub={qualityArg?.sub ?? 'home'} initialFilter={qualityArg?.filter} initialCourseId={qualityArg?.courseId} go={go} notify={notify} /></Suspense>}
+        {tab === 'quality' && (qualityArg?.sub === 'review'
+          ? <Suspense fallback={<div className="page"><div className="card muted center">加载答案审核中心…</div></div>}><ReviewCenterPage go={go} notify={notify} questionId={qualityArg?.questionId ?? null} /></Suspense>
+          : <Suspense fallback={<div className="page"><div className="card muted center">加载题库质量管理…</div></div>}><QualityPages sub={qualityArg?.sub ?? 'home'} initialFilter={qualityArg?.filter} initialCourseId={qualityArg?.courseId} go={go} notify={notify} /></Suspense>)}
         {tab === 'review' && <Suspense fallback={<div className="page"><div className="card muted center">加载答案审核中心…</div></div>}><ReviewCenterPage go={go} notify={notify} questionId={reviewQuestionId} /></Suspense>}
         {tab === 'adventure' && (
           advSub === 'pet' ? <PetPage onBack={() => go('adventure', 'home')} /> :

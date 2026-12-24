@@ -416,6 +416,7 @@ export function AboutPage({ notify }: { notify: (m: string) => void }) {
       </div>
       <div className="section-title">更新记录</div>
       <div className="list">
+        <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2.3 界面修复与内置题库扩充</div><div className="sub">修复首页左上角显示内部称号 id（title-chest）的问题：称号/头像框/背景统一经中文名解析；首页顶栏改为品牌 Logo + 广开智能答题助手；全站图标与页面标题、间距、字体统一；内置题库并入分科目题库（10 门 3164 题，新增形势与政策，补齐 599 题，修复 52 道选项损坏题）</div></div></div>
         <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2.2 返回修复 · 头像与背景 · 卡通宠物</div><div className="sub">修复部分页面返回直接跳首页（无上一页时返回所属一级页面）；个人中心支持自定义头像（上传/裁剪/缩放）与背景（内置素材/上传图片/渐变/纯色）；宠物改为原创卡通形象（猫/狗/兔/狐/熊/龙）并支持上传图片与简单绘画；保留等级经验与全部旧数据</div></div></div>
         <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2.1 新增内置课程「经济法基础」</div><div className="sub">内置题库新增第 9 门课：经济法基础 493 题（选择 293 / 判断 200，含 75 条解析）；老用户启动时自动补齐该课程，已有课程与学习记录不受影响</div></div></div>
         <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2 全站升级</div><div className="sub">欢迎页与本地模式 · 个人账号（本地/云端）· 云端同步与冲突合并 · 五一级页面导航架构 · 页面状态与滚动位置记忆 · 全局搜索 · 最近访问 · 收藏快捷入口 · 消息中心 · 混合式个人中心</div></div></div>

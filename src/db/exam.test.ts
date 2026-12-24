@@ -223,7 +223,7 @@ describe('备份恢复（含 v3 新数据）', () => {
     const w = (await appDb.wrongQuestions.toArray())[0]
     await toggleWrongStar(w.id)
     const backup = await exportAll()
-    expect(backup.version).toBe(5)
+    expect(backup.version).toBe(6)
     expect(backup.exams?.length).toBe(1)
     expect(backup.verifications?.length).toBe(2) // 平台答案也会写核查历史
     expect(backup.platformAnswers?.length).toBe(1)

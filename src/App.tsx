@@ -83,6 +83,7 @@ export default function App() {
         if (cancelled) return
         await runQualityAudit()
         localStorage.setItem('gk-quality-audit-v1', '1')
+        window.dispatchEvent(new CustomEvent('gk-quality-audited'))
       } catch { /* 质检失败不阻塞使用，可手动在题库质量管理里重跑 */ }
     }
     run()

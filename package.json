@@ -1,7 +1,7 @@
 {
   "name": "guangkai-assistant",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "广开智能答题助手 — 广东开放大学学习者的课程管理与题库工具（PWA，第一阶段）",
   "type": "module",
   "scripts": {

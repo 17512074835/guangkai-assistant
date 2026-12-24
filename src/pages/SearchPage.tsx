@@ -7,14 +7,14 @@ import { QUESTION_TYPE_LABELS, type QuestionType } from '../db/types'
 import { DEFAULT_SEARCH, searchQuestions, type SearchFilters, type SearchResult } from '../lib/insights'
 import type { Tab } from '../App'
 import { listFavorites, toggleFavorite } from '../db/appdata'
-import { useRoute } from '../lib/router'
+import { useRoute, useUIState } from '../lib/router'
 
 export function SearchPage({ onBack, go }: { onBack: () => void; go: (tab: Tab, arg?: any) => void }) {
-  const [filters, setFilters] = useState<SearchFilters>({ ...DEFAULT_SEARCH })
+  const [filters, setFilters] = useUIState<SearchFilters>('search:filters', { ...DEFAULT_SEARCH })
   const [result, setResult] = useState<SearchResult | null>(null)
   const [loading, setLoading] = useState(false)
-  const [showFilters, setShowFilters] = useState(false)
-  const [expanded, setExpanded] = useState<string | null>(null)
+  const [showFilters, setShowFilters] = useUIState<boolean>('search:showFilters', false)
+  const [expanded, setExpanded] = useUIState<string | null>('search:expanded', null)
   const { params: routeParams } = useRoute()
   const [favIds, setFavIds] = useState<Set<string>>(new Set())
   useEffect(() => { void listFavorites().then((fs) => setFavIds(new Set(fs.filter((f) => f.kind === 'question').map((f) => f.refId)))) }, [])

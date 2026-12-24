@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Sun, Moon, Download, Upload, Trash2, Database, Info, ShieldCheck, Clock, BookOpen } from 'lucide-react'
+import { Sun, Moon, Download, Upload, Trash2, Database, Info, ShieldCheck, Clock, BookOpen, Sparkles } from 'lucide-react'
 import { db, exportAll, importBackup, clearAllData, InvalidBackupError } from '../db'
+import { loadAiSettings, saveAiSettings, clearAiSettings, type AiSettings } from '../lib/ai'
 import type { Tab } from '../App'
 
 export function MePage({
@@ -54,6 +55,31 @@ export function MePage({
   const [confirmClear, setConfirmClear] = useState(false)
   const [inputKey, setInputKey] = useState(0)
   const [builtinBusy, setBuiltinBusy] = useState(false)
+  const [ai, setAi] = useState<AiSettings>(() => loadAiSettings())
+  const [aiKeyInput, setAiKeyInput] = useState('')
+  const [aiModel, setAiModel] = useState<AiSettings['model']>(() => loadAiSettings().model)
+  const [aiSaved, setAiSaved] = useState('')
+
+  const saveAi = () => {
+    const key = aiKeyInput.trim() || ai.apiKey
+    if (!key) {
+      setAiSaved('请先填写 DeepSeek API Key')
+      return
+    }
+    const next: AiSettings = { apiKey: key, model: aiModel }
+    saveAiSettings(next)
+    setAi(next)
+    setAiKeyInput('')
+    setAiSaved(`已保存（${next.model}）。API Key 只保存在这台设备的浏览器里。`)
+  }
+
+  const removeAi = () => {
+    clearAiSettings()
+    setAi({ apiKey: '', model: 'deepseek-chat' })
+    setAiKeyInput('')
+    setAiModel('deepseek-chat')
+    setAiSaved('已清除本机保存的 API Key')
+  }
 
   /** 载入随应用发布的内置题库（手机端首次使用一键获得 8 门课程 2072 题） */
   const loadBuiltin = async () => {
@@ -182,6 +208,47 @@ export function MePage({
         </>
       )}
 
+      <div className="section-title">AI 辅导（DeepSeek）</div>
+      <div className="card">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+          <span className="icon-badge purple"><Sparkles size={18} /></span>
+          <div className="grow">
+            <div style={{ fontWeight: 600 }}>AI 讲解题目</div>
+            <div className="permission-hint" style={{ marginTop: 2 }}>
+              在刷题结果页点「让 AI 讲解这道题」，由 DeepSeek 讲解为什么选这个答案。
+            </div>
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="ai-key">DeepSeek API Key</label>
+          <input
+            id="ai-key"
+            className="input"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={ai.apiKey ? `已保存（${ai.apiKey.slice(0, 6)}…${ai.apiKey.slice(-4)}），留空则不修改` : 'sk-…'}
+            value={aiKeyInput}
+            onChange={(e) => setAiKeyInput(e.target.value)}
+          />
+          <div className="permission-hint">
+            在 platform.deepseek.com 申请；只保存在本机浏览器 localStorage，不会写进代码仓库，也不会上传到服务器。共用他人设备时请不要保存。
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="ai-model">模型</label>
+          <select id="ai-model" className="input" value={aiModel} onChange={(e) => setAiModel(e.target.value as AiSettings['model'])}>
+            <option value="deepseek-chat">deepseek-chat（快，便宜，推荐）</option>
+            <option value="deepseek-reasoner">deepseek-reasoner（推理更强，更慢更贵）</option>
+          </select>
+        </div>
+        {aiSaved && <div className="permission-hint" role="status" style={{ marginBottom: 8 }}>{aiSaved}</div>}
+        <div className="sheet-actions">
+          {ai.apiKey && <button className="btn btn-secondary" type="button" onClick={removeAi}>清除 Key</button>}
+          <button className="btn btn-primary" type="button" onClick={saveAi}>保存</button>
+        </div>
+      </div>
+
       <div className="section-title">数据备份与恢复</div>
       <div className="list">
         {stats.courses === 0 && (
@@ -272,14 +339,14 @@ export function MePage({
           <span className="icon-badge blue"><Info size={18} /></span>
           <div className="grow">
             <div className="title">广开智能答题助手</div>
-            <div className="sub">第一版 v0.2.0 · PWA · 数据保存在本机 IndexedDB</div>
+            <div className="sub">v0.4.0 · PWA · 数据保存在本机 IndexedDB</div>
           </div>
         </div>
         <div className="list-row">
           <span className="icon-badge blue"><ShieldCheck size={18} /></span>
           <div className="grow">
             <div className="title">AI 与联网搜索</div>
-            <div className="sub">暂未接入；当前版本完全离线可用，不调用外部接口</div>
+            <div className="sub">AI 讲解需自己填 DeepSeek Key；不填也能正常刷题，联网搜索暂未接入</div>
           </div>
         </div>
       </div>

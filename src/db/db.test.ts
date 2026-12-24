@@ -230,3 +230,23 @@ describe('工具函数', () => {
     expect([...s].sort((a, b) => a - b)).toEqual(arr)
   })
 })
+
+describe('简答/填空自评', () => {
+  it('简答题用 selfGrade 判分并记录错题', async () => {
+    const a = await addCourse({ name: '自评课' })
+    const q = await addQuestion({ courseId: a.id, type: 'short', content: '简述电子商务的定义。', options: [], correctAnswer: '电子商务是通过互联网进行的商务活动', explanation: '', source: 'test', verificationStatus: 'source-answer' })
+    const r = await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: '我的作答', selfGrade: 'wrong' })
+    expect(r.result).toBe('wrong')
+    expect(await appDb.wrongQuestions.where('courseId').equals(a.id).count()).toBe(1)
+    const r2 = await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: '我的作答', selfGrade: 'correct' })
+    expect(r2.result).toBe('correct')
+    const w = await appDb.wrongQuestions.where('[courseId+questionId]').equals([a.id, q.id]).first()
+    expect(w?.mastered).toBe(true)
+  })
+  it('参考答案待核实的简答题不判分', async () => {
+    const a = await addCourse({ name: '自评课2' })
+    const q = await addQuestion({ courseId: a.id, type: 'short', content: '无答案简答', options: [], correctAnswer: '', explanation: '', source: 'test', verificationStatus: 'unverified' })
+    const r = await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: '我的作答', selfGrade: 'correct' })
+    expect(r.result).toBe('pending')
+  })
+})

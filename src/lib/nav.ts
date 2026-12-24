@@ -54,6 +54,7 @@ export const NAV_PAGES: NavLeaf[] = [
   // 我的
   { path: 'me', title: '我的', primary: 'me', parent: null, icon: 'User', desc: '个人资料、账号、云端同步与设置' },
   { path: 'me/profile', title: '个人资料', primary: 'me', parent: 'me', icon: 'IdCard', desc: '头像、昵称、简介、账号信息' },
+  { path: 'me/customize', title: '头像与背景', primary: 'me', parent: 'me', icon: 'ImagePlus', desc: '自定义头像（上传/裁剪/缩放）与背景（内置素材/图片/渐变/纯色）' },
   { path: 'me/account', title: '账号与安全', primary: 'me', parent: 'me', icon: 'ShieldCheck', desc: '登录、注册、退出、改密、邮箱验证、重置密码' },
   { path: 'me/sync', title: '云端同步', primary: 'me', parent: 'me', icon: 'Cloud', desc: '同步状态、数据对比、手动同步、冲突处理' },
   { path: 'me/learning', title: '我的学习', primary: 'me', parent: 'me', icon: 'GraduationCap', desc: '积分等级、收藏、消息、最近访问、学习历史' },

@@ -1,0 +1,52 @@
+/* ===== v1.2.3 全站 UI 统一：首页品牌顶栏 / 页面标题与图标尺寸 / 间距与字体 ===== */
+
+/* 首页品牌顶栏 */
+.home-brandbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.home-brand { display: flex; align-items: center; gap: 9px; text-align: left; min-width: 0; background: transparent; padding: 0; }
+.home-brand-logo { width: 34px; height: 34px; border-radius: 10px; box-shadow: 0 4px 12px color-mix(in srgb, var(--blue) 26%, transparent); flex: none; }
+.home-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.home-brand-name { font-size: 16.5px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); white-space: nowrap; }
+.home-brand-sub { font-size: 11px; color: var(--text-secondary); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-user-mini { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.home-avatar-sm { width: 31px; height: 31px; font-size: 16px; }
+
+/* 一级页面标题统一 */
+.hub-page .page-header { margin: 4px 2px 16px; }
+.hub-page .page-header h1 { font-size: 27px; line-height: 1.15; font-weight: 800; letter-spacing: -0.025em; }
+.hub-page .page-header .subtitle { font-size: 13px; margin-top: 5px; color: var(--text-secondary); }
+.hub-section { margin-top: 14px; }
+.hub-section-title { font-size: 13px; font-weight: 700; color: var(--text-secondary); margin: 0 4px 6px; }
+.hub-icon { width: 34px; height: 34px; }
+.hub-text b { font-size: 14px; font-weight: 700; }
+.hub-text small { font-size: 11.5px; line-height: 1.45; }
+
+/* 二级页面标题统一（sub-top / sub-head / set-head 统一到同一字号与间距） */
+.sub-top, .sub-head { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; }
+.sub-top h1, .sub-head h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 0; line-height: 1.2; }
+.sub-top .subtitle, .sub-head .subtitle { margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; }
+.set-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.set-head h1 { font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.02em; line-height: 1.2; }
+
+/* 返回按钮统一 */
+.back-btn { display: inline-flex; align-items: center; gap: 3px; font-size: 13.5px; font-weight: 600; color: var(--blue); padding: 6px 8px 6px 2px; border-radius: 10px; flex: none; }
+.back-btn:active { background: var(--fill); }
+
+/* 图标徽章统一尺寸 */
+.icon-badge { width: 34px; height: 34px; border-radius: 11px; }
+.icon-badge svg { width: 17px; height: 17px; }
+
+/* 底部导航 / 侧栏统一 */
+.tabbar { padding: 6px 8px calc(6px + var(--safe-bottom)); }
+.tabbar button { font-size: 10.5px; font-weight: 600; gap: 3px; }
+.side-nav nav button { font-size: 14.5px; padding: 10px 11px; border-radius: 11px; gap: 10px; }
+
+@media (min-width: 820px) {
+  .home-brand-name { font-size: 17.5px; }
+  .home-brand-logo { width: 36px; height: 36px; }
+  .hub-page .page-header h1 { font-size: 30px; }
+  .sub-top h1, .sub-head h1, .set-head h1 { font-size: 28px; }
+}
+@media (max-width: 380px) {
+  .home-brand-name { font-size: 15.5px; }
+  .home-brand-sub { font-size: 10.5px; }
+}

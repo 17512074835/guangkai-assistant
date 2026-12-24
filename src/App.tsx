@@ -1,6 +1,7 @@
+/** v1.2 应用主体：hash 路由栈、五一级页面、状态记忆、欢迎页、全局搜索、动态页面标题 */
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Home, BookOpen, Sparkles, BookX, User, Search, BarChart3, Settings } from 'lucide-react'
+import { Home, BookOpen, Swords, TrendingUp, User as UserIcon, Search, ChevronLeft, ChevronRight } from 'lucide-react'
 import { db, importBackup } from './db'
 import { HomePage } from './pages/HomePage'
 import { CoursesPage } from './pages/CoursesPage'
@@ -11,68 +12,95 @@ import { MePage } from './pages/MePage'
 import { ExamPage } from './pages/ExamPage'
 import { WeakAnalysisPage } from './pages/WeakAnalysisPage'
 import { RewardsPage } from './components/Rewards'
-import { AdventureHome, PetPage, ChallengePage } from './pages/AdventurePages'
+import { PetPage, ChallengePage } from './pages/AdventurePages'
 import { AdventureMapPage, MedalsPage, DressPage, AiPartnerPage, YearReportPage } from './pages/AdventureMorePages'
-import type { AdventureSub } from './pages/AdventurePages'
 import { lazy, Suspense } from 'react'
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const StatsPage = lazy(() => import('./pages/StatsPage').then((m) => ({ default: m.StatsPage })))
 const SearchPage = lazy(() => import('./pages/SearchPage').then((m) => ({ default: m.SearchPage })))
 const QualityPages = lazy(() => import('./pages/QualityPages').then((m) => ({ default: m.QualityPages })))
 const ReviewCenterPage = lazy(() => import('./pages/ReviewCenterPage').then((m) => ({ default: m.ReviewCenterPage })))
+const WelcomePage = lazy(() => import('./pages/WelcomePage').then((m) => ({ default: m.WelcomePage })))
+const GlobalSearchPage = lazy(() => import('./pages/GlobalSearchPage').then((m) => ({ default: m.GlobalSearchPage })))
+const MeCenterL = lazy(() => import('./pages/MeCenter').then((m) => ({ default: m.MeCenter })))
+const LazyMe = { Profile: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.ProfilePage }))), Account: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.AccountPage }))), Sync: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.SyncPage }))), Learning: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.LearningCenter }))), Favorites: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.FavoritesPage }))), Messages: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.MessagesPage }))), Recents: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.RecentsPage }))), History: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.LearningHistoryPage }))), About: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.AboutPage }))) }
+const LazyGrow = { ReviewPlan: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.ReviewPlanPage }))), Reports: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.ReportsPage }))), WeakPicker: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.WeakPicker }))), Achievements: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.AchievementsPage }))) }
+const LazyHubs = { Learn: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.LearnHub }))), Adventure: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.AdventureHub }))), Grow: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.GrowHub }))), MapPicker: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.AdventureMapPicker }))) }
 import { APP_VERSION } from './version'
 import { loadPrefs, savePrefs, normalizePrefs, applyPrefs, resolveDark, systemDark, type Prefs } from './lib/prefs'
+import { useRoute, navigate, back, switchPrimary, startRouter, useScrollRestore, type RouteState, getUIState } from './lib/router'
+import { recordVisit, getProfile } from './db/appdata'
+import { titleOf, primaryOf, PRIMARY_TABS, QUICK_ACTIONS } from './lib/nav'
 
-export type Tab = 'home' | 'courses' | 'answer' | 'wrong' | 'me' | 'exam' | 'weak' | 'rewards' | 'adventure' | 'settings' | 'stats' | 'search' | 'quality' | 'review'
+/** 兼容旧 go(tab, arg) 签名：映射到新路由 */
+function go(t: string, arg?: any): void {
+  switch (t) {
+    case 'home': navigate('home'); return
+    case 'courses': navigate(arg ? 'learn/course' : 'learn/courses', arg ? { courseId: String(arg) } : {}); return
+    case 'answer': navigate('learn/practice', arg ? { courseId: String(arg) } : {}); return
+    case 'wrong': navigate('learn/wrong'); return
+    case 'exam': navigate('learn/exam', arg ? { courseId: String(arg) } : {}); return
+    case 'weak': navigate('grow/weak', arg ? { courseId: String(arg) } : {}); return
+    case 'rewards': navigate('me/rewards'); return
+    case 'settings': navigate('me/appearance'); return
+    case 'stats': navigate('grow/overview'); return
+    case 'search': navigate('search'); return
+    case 'quality': {
+      const sub = arg && typeof arg === 'object' ? arg.sub : null
+      if (sub === 'review') navigate('learn/quality/review'); 
+      else if (sub === 'issues') navigate('learn/quality/issues', { filter: arg.filter ?? '', courseId: arg.courseId ?? '', questionId: arg.questionId ?? '' });
+      else if (sub === 'feedback') navigate('learn/quality/feedback');
+      else navigate('learn/quality');
+      return
+    }
+    case 'review': navigate('learn/review-center', typeof arg === 'string' ? { questionId: arg } : {}); return
+    case 'adventure': {
+      if (typeof arg === 'string' && arg && arg !== 'home') navigate('adventure/' + (arg === 'map' ? 'map' : arg === 'medals' ? 'medals' : arg === 'dress' ? 'dress' : arg === 'ai' ? 'ai' : arg === 'challenge' ? 'challenge' : arg === 'report' ? 'report' : arg === 'pet' ? 'pet' : 'home'))
+      else if (arg && typeof arg === 'object') {
+        const sub = arg.sub ?? 'home'; const cid = arg.courseId
+        if (sub === 'map' && cid) navigate('adventure/map', { courseId: String(cid) }); else if (sub === 'home') navigate('adventure'); else navigate('adventure/' + sub, cid ? { courseId: String(cid) } : {})
+      } else navigate('adventure')
+      return
+    }
+    case 'me': navigate(arg === 'rewards' ? 'me/rewards' : 'me'); return
+    default: navigate('home')
+  }
+}
 
-const NAV: { tab: Tab; label: string; icon: typeof Home }[] = [
-  { tab: 'home', label: '首页', icon: Home },
-  { tab: 'courses', label: '我的课程', icon: BookOpen },
-  { tab: 'answer', label: '开始刷题', icon: Sparkles },
-  { tab: 'wrong', label: '错题本', icon: BookX },
-  { tab: 'me', label: '我的', icon: User },
-]
-
-const DESK_NAV: { tab: Tab; label: string; icon: typeof Home }[] = [
-  ...NAV,
-  { tab: 'search', label: '题目搜索', icon: Search },
-  { tab: 'stats', label: '学习数据', icon: BarChart3 },
-  { tab: 'settings', label: '设置', icon: Settings },
-]
+export type Tab = string
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('home')
-  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null)
-  const [answerCourseId, setAnswerCourseId] = useState<string | null>(null)
-  const [examCourseId, setExamCourseId] = useState<string | null>(null)
-  const [weakCourseId, setWeakCourseId] = useState<string | null>(null)
-  const [kpRequest, setKpRequest] = useState<{ courseId: string; knowledgePoint: string; seq: number } | null>(null)
-  const [advSub, setAdvSub] = useState<AdventureSub>('home')
-  const [advCourseId, setAdvCourseId] = useState<string | null>(null)
-  const [qualityArg, setQualityArg] = useState<any>({ sub: 'home' })
-  const [reviewQuestionId, setReviewQuestionId] = useState<string | null>(null)
+  const { route, path, params } = useRoute()
   const [toast, setToast] = useState<string | null>(null)
+  const notify = (msg: string) => setToast(msg)
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs())
   const [sysDark, setSysDark] = useState<boolean>(() => systemDark())
   const dark = resolveDark(prefs, sysDark)
+  const [profileReady, setProfileReady] = useState(false)
+  const [profileMode, setProfileMode] = useState<'none' | 'local' | 'account'>('none')
 
-  // 系统主题变化时跟随（仅 theme = system 时有效果）
   useEffect(() => {
+    startRouter()
+    void (async () => { const p = await getProfile(); setProfileMode(p.mode); setProfileReady(true) })()
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
-    if (!mq) return
-    const onChange = () => setSysDark(mq.matches)
-    mq.addEventListener?.('change', onChange)
-    return () => mq.removeEventListener?.('change', onChange)
+    if (mq) {
+      const onChange = () => setSysDark(mq.matches)
+      mq.addEventListener?.('change', onChange)
+      return () => mq.removeEventListener?.('change', onChange)
+    }
   }, [])
+  useEffect(() => { applyPrefs(prefs, sysDark); savePrefs(prefs) }, [prefs, sysDark])
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 2600); return () => clearTimeout(t) }, [toast])
+  // 滚动位置记忆
+  useScrollRestore()
 
-  // 设置应用到 <html>（主题 / 字号 / 动画 / 行距 / 首页布局 / 宠物开关）
+  // 记录最近访问 + 页面标题
   useEffect(() => {
-    applyPrefs(prefs, sysDark)
-    savePrefs(prefs)
-  }, [prefs, sysDark])
+    void recordVisit({ path, title: titleOf(path), params }).then(() => { try { window.dispatchEvent(new CustomEvent('gk-visited')) } catch { /* ignore */ } }).catch(() => {})
+    try { document.title = `${titleOf(path)} · 广开智能答题助手` } catch { /* ignore */ }
+  }, [route.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** v1.1：升级后首次启动自动跑一次全量质检（只写质量状态，不改答案/选项/解析），让损坏题从一开始就被隔离。
-   *  题库存量可能来自异步载入的内置题库，所以轮询等待题目出现（最多约 20 秒）。 */
+  // 升级后首次启动：全量质检一次（只写质量状态）
   useEffect(() => {
     let cancelled = false
     const run = async () => {
@@ -91,31 +119,20 @@ export default function App() {
           }
           await new Promise((r) => setTimeout(r, 500))
         }
-      } catch { /* 质检失败不阻塞使用，可手动在题库质量管理里重跑 */ }
+      } catch { /* ignore */ }
     }
     void run()
     return () => { cancelled = true }
   }, [])
 
-  useEffect(() => {
-    if (!toast) return
-    const t = setTimeout(() => setToast(null), 2400)
-    return () => clearTimeout(t)
-  }, [toast])
-
-  const notify = (msg: string) => setToast(msg)
-
-  /** 手机端首次打开：自动从随应用发布的内置题库载入 8 门课（每个设备只自动尝试一次） */
+  // 首次打开自动载入内置题库
   useEffect(() => {
     let cancelled = false
     const run = async () => {
       try {
         if (localStorage.getItem('gk-builtin-autoloaded')) return
         const count = await db.courses.count()
-        if (count > 0) {
-          localStorage.setItem('gk-builtin-autoloaded', '1')
-          return
-        }
+        if (count > 0) { localStorage.setItem('gk-builtin-autoloaded', '1'); return }
         notify('正在载入内置题库…')
         const res = await fetch(`${import.meta.env.BASE_URL}builtin-backup.json`)
         if (!res.ok) return
@@ -124,149 +141,133 @@ export default function App() {
         const r = await importBackup(parsed)
         localStorage.setItem('gk-builtin-autoloaded', '1')
         notify(`已载入内置题库：${r.addedCourses} 门课 · ${r.addedQuestions} 题`)
-      } catch {
-        /* 首次载入失败不阻塞使用，之后可在「我的」里手动一键载入 */
-      }
+      } catch { /* ignore */ }
     }
-    run()
+    void run()
     return () => { cancelled = true }
   }, [])
 
-  const go = (t: Tab, courseId: any = null, _section?: string) => {
-    if (t === 'rewards') { setTab('rewards'); window.scrollTo({ top: 0 }); return }
-    if (t === 'quality') { setQualityArg(typeof courseId === 'object' && courseId ? courseId : { sub: 'home' }); setTab('quality'); window.scrollTo({ top: 0 }); return }
-    if (t === 'review') { setReviewQuestionId(typeof courseId === 'string' ? courseId : (courseId?.questionId ?? null)); setTab('review'); window.scrollTo({ top: 0 }); return }
-    if (t === 'adventure') {
-      if (typeof courseId === 'string' && courseId) { setAdvSub(courseId as AdventureSub); setAdvCourseId(null) }
-      else if (courseId && typeof courseId === 'object') { setAdvSub(courseId.sub ?? 'home'); setAdvCourseId(courseId.courseId ?? null) }
-      setTab('adventure'); window.scrollTo({ top: 0 }); return
-    }
-    // 「我的奖励」入口：go('me', 'rewards') 直接打开奖励页
-    if (t === 'me' && courseId === 'rewards') { setTab('rewards'); window.scrollTo({ top: 0 }); return }
-    if (t === 'answer' && courseId !== null) setAnswerCourseId(courseId)
-    if (t === 'exam') { setExamCourseId(courseId); setTab(t); window.scrollTo({ top: 0 }); return }
-    if (t === 'weak') { setWeakCourseId(courseId); setTab(t); window.scrollTo({ top: 0 }); return }
-    setTab(t)
-    if (t === 'courses') setSelectedCourseId(courseId)
-    window.scrollTo({ top: 0 })
-  }
-
-  // 兼容「我的」页里的 dark/setDark（手动切换 = 固定浅色/深色，不再跟随系统）
-  const setDark = (v: boolean) => setPrefs((p) => normalizePrefs({ ...p, theme: v ? 'dark' : 'light' }))
-
   const courseCount = useLiveQuery(() => db.courses.count(), [], 0)
 
+  const booting = !profileReady
+  const showWelcome = profileReady && profileMode === 'none' && !['welcome', 'login', 'signup'].includes(path)
+
+  if (booting) return <div className="boot-screen"><img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" /><div>广开智能答题助手</div></div>
+  if (showWelcome) return <Suspense fallback={<div className="boot-screen">加载中…</div>}><WelcomePage onDone={() => { setProfileMode('local'); navigate('home') }} /></Suspense>
+
   return (
-    <div className={`app-shell ${tab === 'adventure' ? 'adv-mode' : ''}`} data-adv={tab === 'adventure' ? 'on' : 'off'}>
+    <div className={`app-shell v2 ${primaryOf(path) === 'adventure' ? 'adv-mode' : ''} ${primaryOf(path) === 'me' ? 'me-mode' : ''}`}>
       <aside className="side-nav">
         <div className="side-brand">
           <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" />
-          <div>
-            <div className="name">广开智能答题助手</div>
-            <div className="en">Open University AI Assistant</div>
-          </div>
+          <div><div className="name">广开智能答题助手</div><div className="en">Open University AI Assistant</div></div>
         </div>
         <nav>
-          {DESK_NAV.map((n) => (
-            <button
-              key={n.tab}
-              className={tab === n.tab ? 'active' : ''}
-              onClick={() => go(n.tab)}
-            >
-              <n.icon size={19} />
-              {n.label}
+          {PRIMARY_TABS.map((n) => (
+            <button key={n.id} className={primaryOf(path) === n.id ? 'active' : ''} onClick={() => switchPrimary(n.id)}>
+              <NavIcon name={n.icon} /> {n.label}
             </button>
           ))}
+          <div className="side-sep" />
+          <button className={path === 'search' ? 'active' : ''} onClick={() => navigate('search')}><Search size={19} /> 全局搜索</button>
         </nav>
-        <div className="side-foot">
-          v{APP_VERSION}
-          <br />
-          共 {courseCount} 门课程 · 数据保存在本机
-        </div>
+        <div className="side-foot">v{APP_VERSION}<br />共 {courseCount} 门课程 · 数据保存在本机</div>
       </aside>
 
       <div className="main-area">
-        <div key={tab} className="tab-transition">
-        {tab === 'home' && <HomePage go={go} prefs={prefs} notify={notify} />}
-        {tab === 'courses' &&
-          (selectedCourseId ? (
-            <CourseDetailPage
-              courseId={selectedCourseId}
-              onBack={() => setSelectedCourseId(null)}
-              notify={notify}
-              onWeakAnalysis={(id) => go('weak', id)}
-            />
-          ) : (
-            <CoursesPage onOpen={(id) => setSelectedCourseId(id)} notify={notify} />
-          ))}
-        {tab === 'answer' && (
-          <AnswerPage
-            initialCourseId={answerCourseId}
-            onCourseChange={setAnswerCourseId}
-            kpRequest={kpRequest}
-            onKpHandled={() => setKpRequest(null)}
-            onStartExam={(courseId) => go('exam', courseId)}
-          />
-        )}
-        {tab === 'wrong' && <WrongBookPage go={go} />}
-        {tab === 'exam' && <ExamPage initialCourseId={examCourseId} />}
-        {tab === 'weak' && weakCourseId && (
-          <WeakAnalysisPage
-            courseId={weakCourseId}
-            onBack={() => { setTab('courses'); setSelectedCourseId(weakCourseId) }}
-            onPractice={(courseId, knowledgePoint) => {
-              setKpRequest({ courseId, knowledgePoint, seq: Date.now() })
-              setTab('answer')
-            }}
-          />
-        )}
-        {tab === 'me' && <MePage dark={dark} setDark={setDark} notify={notify} go={go} />}
-        {tab === 'rewards' && <RewardsPage onBack={() => go('home')} />}
-        {tab === 'settings' && <Suspense fallback={<div className="page"><div className="card muted center">加载设置…</div></div>}><SettingsPage onBack={() => go('home')} notify={notify} /></Suspense>}
-        {tab === 'stats' && <Suspense fallback={<div className="page"><div className="card muted center">正在统计…</div></div>}><StatsPage onBack={() => go('home')} go={go} /></Suspense>}
-        {tab === 'search' && <Suspense fallback={<div className="page"><div className="card muted center">加载搜索…</div></div>}><SearchPage onBack={() => go('home')} go={go} /></Suspense>}
-        {tab === 'quality' && (qualityArg?.sub === 'review'
-          ? <Suspense fallback={<div className="page"><div className="card muted center">加载答案审核中心…</div></div>}><ReviewCenterPage go={go} notify={notify} questionId={qualityArg?.questionId ?? null} /></Suspense>
-          : <Suspense fallback={<div className="page"><div className="card muted center">加载题库质量管理…</div></div>}><QualityPages sub={qualityArg?.sub ?? 'home'} initialFilter={qualityArg?.filter} initialCourseId={qualityArg?.courseId} go={go} notify={notify} /></Suspense>)}
-        {tab === 'review' && <Suspense fallback={<div className="page"><div className="card muted center">加载答案审核中心…</div></div>}><ReviewCenterPage go={go} notify={notify} questionId={reviewQuestionId} /></Suspense>}
-        {tab === 'adventure' && (
-          advSub === 'pet' ? <PetPage onBack={() => go('adventure', 'home')} /> :
-          advSub === 'challenge' ? <ChallengePage onBack={() => go('adventure', 'home')} /> :
-          advSub === 'map' && advCourseId ? (
-            <AdventureMapPage
-              courseId={advCourseId}
-              onBack={() => go('adventure', 'home')}
-              onPractice={(cid, levelKey) => { try { sessionStorage.setItem('gk-adv-level', JSON.stringify({ courseId: cid, levelKey })) } catch { /* ignore */ } go('answer', cid) }}
-            />
-          ) :
-          advSub === 'medals' ? <MedalsPage onBack={() => go('adventure', 'home')} /> :
-          advSub === 'dress' ? <DressPage onBack={() => go('adventure', 'home')} /> :
-          advSub === 'ai' ? <AiPartnerPage onBack={() => go('adventure', 'home')} notify={notify} /> :
-          advSub === 'report' ? <YearReportPage onBack={() => go('adventure', 'home')} /> :
-          <AdventureHome go={go} />
-        )}
+        <div className="page-route" key={route.key} data-path={path}>
+          <Suspense fallback={<div className="page"><div className="card muted center">加载中…</div></div>}>
+            <PageOutlet route={route} path={path} params={params} notify={notify} go={go} dark={dark} setDark={(v) => setPrefs((p) => normalizePrefs({ ...p, theme: v ? 'dark' : 'light' }))} prefs={prefs} />
+          </Suspense>
         </div>
 
         <nav className="tabbar" aria-label="主导航">
-          {NAV.map((n) => (
-            <button
-              key={n.tab}
-              className={tab === n.tab ? 'active' : ''}
-              onClick={() => go(n.tab)}
-              aria-current={tab === n.tab ? 'page' : undefined}
-            >
-              <n.icon size={22} />
-              {n.label}
+          {PRIMARY_TABS.map((n) => (
+            <button key={n.id} className={primaryOf(path) === n.id ? 'active' : ''} onClick={() => switchPrimary(n.id)} aria-current={primaryOf(path) === n.id ? 'page' : undefined}>
+              <NavIcon name={n.icon} size={22} /> {n.label}
             </button>
           ))}
         </nav>
       </div>
-
-      {toast && (
-        <div className="toast" role="status">
-          {toast}
-        </div>
-      )}
+      {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   )
 }
+
+function NavIcon({ name, size = 19 }: { name: string; size?: number }) {
+  switch (name) {
+    case 'Home': return <Home size={size} />
+    case 'BookOpen': return <BookOpen size={size} />
+    case 'Swords': return <Swords size={size} />
+    case 'TrendingUp': return <TrendingUp size={size} />
+    case 'User': return <UserIcon size={size} />
+    default: return <Home size={size} />
+  }
+}
+
+// ---------- 路由出口 ----------
+function PageOutlet({ route, path, params, notify, go: goFn, dark, setDark, prefs }: {
+  route: RouteState; path: string; params: Record<string, string>; notify: (m: string) => void
+  go: (t: any, arg?: any) => void; dark: boolean; setDark: (v: boolean) => void; prefs: Prefs
+}) {
+  void route
+  const courseId = params.courseId ?? ''
+  const questionId = params.questionId ?? ''
+  switch (path) {
+    // ===== 首页 =====
+    case 'home': return <HomePage go={goFn} prefs={prefs} notify={notify} />
+    case 'learn': return <LazyHubs.Learn />
+    case 'adventure': return <LazyHubs.Adventure />
+    case 'grow': return <LazyHubs.Grow />
+    case 'me': return <MeCenterL dark={dark} setDark={setDark} notify={notify} go={goFn} />
+    case 'welcome': return <WelcomePage onDone={() => navigate('home')} />
+    // ===== 学习 =====
+    case 'learn/courses': return <CoursesPage onOpen={(id) => navigate('learn/course', { courseId: id })} notify={notify} />
+    case 'learn/course': return <CourseDetailPage courseId={courseId} onBack={() => back('learn/courses')} notify={notify} onWeakAnalysis={(id) => navigate('grow/weak', { courseId: id })} />
+    case 'learn/practice': return <AnswerPage initialCourseId={courseId || null} onStartExam={(cid) => navigate('learn/exam', cid ? { courseId: cid } : {})} onCourseChange={(cid) => { if (cid) sessionStorage.setItem('gk-last-course', cid) }} />
+    case 'learn/wrong': return <WrongBookPage go={goFn} />
+    case 'learn/exam': return <ExamPage initialCourseId={courseId || null} />
+    case 'learn/quality': return <QualityPages sub="home" go={goFn} notify={notify} />
+    case 'learn/quality/issues': return <QualityPages sub="issues" initialFilter={params.filter} initialCourseId={params.courseId} go={goFn} notify={notify} />
+    case 'learn/quality/feedback': return <QualityPages sub="feedback" go={goFn} notify={notify} />
+    case 'learn/quality/review': return <ReviewCenterPage go={goFn} notify={notify} questionId={questionId || null} />
+    case 'learn/review-center': return <ReviewCenterPage go={goFn} notify={notify} questionId={questionId || null} />
+    case 'learn/search': return <SearchPage onBack={() => back('learn')} go={goFn} />
+    case 'learn/review': return <LazyGrow.ReviewPlan notify={notify} />
+    // ===== 冒险 =====
+    case 'adventure/pet': return <PetPage onBack={() => back('adventure')} />
+    case 'adventure/challenge': return <ChallengePage onBack={() => back('adventure')} />
+    case 'adventure/map': return courseId
+      ? <AdventureMapPage courseId={courseId} onBack={() => back('adventure/map')} onPractice={(cid, lk) => { try { sessionStorage.setItem('gk-adv-level', JSON.stringify({ courseId: cid, levelKey: lk })) } catch { /* ignore */ } navigate('learn/practice', { courseId: cid }) }} />
+      : <LazyHubs.MapPicker />
+    case 'adventure/medals': return <MedalsPage onBack={() => back('adventure')} />
+    case 'adventure/dress': return <DressPage onBack={() => back('adventure')} />
+    case 'adventure/ai': return <AiPartnerPage onBack={() => back('adventure')} notify={notify} />
+    case 'adventure/report': return <YearReportPage onBack={() => back('grow/reports')} />
+    // ===== 成长 =====
+    case 'grow/overview': return <StatsPage onBack={() => back('grow')} go={goFn} />
+    case 'grow/weak': return courseId
+      ? <WeakAnalysisPage courseId={courseId} onBack={() => back('grow/weak')} onPractice={(cid, k) => { try { sessionStorage.setItem('gk-kp-request', JSON.stringify({ courseId: cid, knowledgePoint: k })) } catch { /* ignore */ } navigate('learn/practice', { courseId: cid, kp: k }) }} />
+      : <LazyGrow.WeakPicker />
+    case 'grow/review-plan': return <LazyGrow.ReviewPlan notify={notify} />
+    case 'grow/reports': return <LazyGrow.Reports />
+    case 'grow/achievements': return <LazyGrow.Achievements go={goFn} />
+    // ===== 我的 =====
+    case 'me/profile': return <LazyMe.Profile notify={notify} />
+    case 'me/account': return <LazyMe.Account notify={notify} />
+    case 'me/sync': return <LazyMe.Sync notify={notify} />
+    case 'me/learning': return <LazyMe.Learning />
+    case 'me/rewards': return <RewardsPage onBack={() => back('me')} />
+    case 'me/favorites': return <LazyMe.Favorites notify={notify} />
+    case 'me/messages': return <LazyMe.Messages notify={notify} />
+    case 'me/recents': return <LazyMe.Recents notify={notify} />
+    case 'me/history': return <LazyMe.History />
+    case 'me/appearance': return <SettingsPage onBack={() => back('me')} notify={notify} />
+    case 'me/data': return <MePage dark={dark} setDark={setDark} notify={notify} go={goFn} />
+    case 'me/about': return <LazyMe.About notify={notify} />
+    case 'search': return <GlobalSearchPage />
+    default: return <div className="page"><div className="card muted center">没有找到页面「{path}」<div className="sheet-actions"><button className="btn btn-primary" onClick={() => navigate('home')}>回首页</button></div></div></div>
+  }
+}
+
+void QUICK_ACTIONS; void ChevronLeft; void ChevronRight; void getUIState

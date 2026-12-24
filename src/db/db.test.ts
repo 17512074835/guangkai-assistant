@@ -187,7 +187,7 @@ describe('备份 / 恢复', () => {
     await submitAnswer({ roundId: round.id, courseId: a.id, questionId: round.questionIds[0], userAnswer: 'B' })
     await finishRound(round.id)
     const backup = await exportAll()
-    expect(backup.version).toBe(6)
+    expect(backup.version).toBe(7)
     await reset()
     const r1 = await importBackup(backup)
     expect(r1.addedCourses).toBe(1)

@@ -956,6 +956,7 @@ button.stat-card:active {
 
 .sheet-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 6px;
 }
@@ -1443,3 +1444,22 @@ button.stat-card:active {
 .ai-answer-text {
   color: var(--text);
 }
+
+/* ---------- 网页抓题 ---------- */
+.bookmarklet-box {
+  margin-top: 12px;
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+  font-size: 13.5px;
+}
+.bookmarklet-box summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--blue);
+  list-style: none;
+}
+.bookmarklet-box summary::-webkit-details-marker { display: none; }
+.bookmarklet-box summary::before { content: '▸ '; }
+.bookmarklet-box[open] summary::before { content: '▾ '; }

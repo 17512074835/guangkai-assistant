@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { BookOpen, Plus, Pencil, Trash2, Search, X } from 'lucide-react'
 import { db, addCourse, updateCourse, deleteCourse } from '../db'
 import type { Course } from '../db/types'
+import { useUIState } from '../lib/router'
 
 interface Props {
   onOpen: (id: string) => void
@@ -14,8 +15,8 @@ export function CoursesPage({ onOpen, notify }: Props) {
   const questions = useLiveQuery(() => db.questions.toArray(), [], [])
   const wrongs = useLiveQuery(() => db.wrongQuestions.toArray(), [], [])
 
-  const [search, setSearch] = useState('')
-  const [sort, setSort] = useState<'name' | 'created'>('name')
+  const [search, setSearch] = useUIState<string>('courses:search', '')
+  const [sort, setSort] = useUIState<'name' | 'created'>('courses:sort', 'name')
   const [editing, setEditing] = useState<Course | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Course | null>(null)
 

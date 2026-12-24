@@ -147,6 +147,42 @@ export default function App() {
     return () => { cancelled = true }
   }, [])
 
+  // 内置题库增量更新（v1.2.1）：老用户库里没有「经济法基础」课程时，只补这一门课与它的题目；
+  // 已有课程/题目/学习记录一律不动（importBackup 只导入新增课程）。
+  useEffect(() => {
+    let cancelled = false
+    const run = async () => {
+      try {
+        if (localStorage.getItem('gk-builtin-econlaw-v1')) return
+        // 等首次内置题库自动载入完成（空库时那边会一次载入全部 9 门），避免和它抢写
+        for (let i = 0; i < 60 && !cancelled; i++) {
+          if (localStorage.getItem('gk-builtin-autoloaded')) break
+          if ((await db.courses.count()) > 0 && !localStorage.getItem('gk-builtin-autoloaded')) { /* 老用户：内置题库标记可能已被清除 */ break }
+          await new Promise((r) => setTimeout(r, 500))
+        }
+        if (cancelled) return
+        const has = await db.courses.filter((c) => c.name === '经济法基础').count()
+        if (has > 0) { localStorage.setItem('gk-builtin-econlaw-v1', '1'); return }
+        const res = await fetch(`${import.meta.env.BASE_URL}builtin-backup.json`)
+        if (!res.ok) return
+        const parsed = await res.json()
+        const course = (parsed.courses ?? []).find((c: { name?: string }) => c.name === '经济法基础')
+        if (!course) { localStorage.setItem('gk-builtin-econlaw-v1', '1'); return }
+        if (cancelled) return
+        await importBackup({
+          ...parsed,
+          courses: [course],
+          questions: (parsed.questions ?? []).filter((q: { courseId?: string }) => q.courseId === course.id),
+        })
+        if (cancelled) return
+        localStorage.setItem('gk-builtin-econlaw-v1', '1')
+        notify('已新增课程：经济法基础（493 题）')
+      } catch { /* 补齐失败不影响已有数据，下次启动重试 */ }
+    }
+    void run()
+    return () => { cancelled = true }
+  }, [])
+
   const courseCount = useLiveQuery(() => db.courses.count(), [], 0)
 
   const booting = !profileReady

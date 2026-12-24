@@ -103,7 +103,7 @@ export default function App() {
           ))}
         </nav>
         <div className="side-foot">
-          v0.5.0
+          v0.5.1
           <br />
           共 {courseCount} 门课程 · 数据保存在本机
         </div>

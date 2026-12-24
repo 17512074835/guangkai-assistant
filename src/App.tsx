@@ -12,7 +12,8 @@ import { MePage } from './pages/MePage'
 import { ExamPage } from './pages/ExamPage'
 import { WeakAnalysisPage } from './pages/WeakAnalysisPage'
 import { RewardsPage } from './components/Rewards'
-import { PetPage, ChallengePage } from './pages/AdventurePages'
+import { ChallengePage } from './pages/AdventurePages'
+import { PetPage } from './pages/PetHomePage'
 import { AdventureMapPage, MedalsPage, DressPage, AiPartnerPage, YearReportPage } from './pages/AdventureMorePages'
 import { lazy, Suspense } from 'react'
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
@@ -23,6 +24,7 @@ const ReviewCenterPage = lazy(() => import('./pages/ReviewCenterPage').then((m) 
 const WelcomePage = lazy(() => import('./pages/WelcomePage').then((m) => ({ default: m.WelcomePage })))
 const GlobalSearchPage = lazy(() => import('./pages/GlobalSearchPage').then((m) => ({ default: m.GlobalSearchPage })))
 const MeCenterL = lazy(() => import('./pages/MeCenter').then((m) => ({ default: m.MeCenter })))
+const CustomizePageL = lazy(() => import('./pages/CustomizePage').then((m) => ({ default: m.CustomizePage })))
 const LazyMe = { Profile: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.ProfilePage }))), Account: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.AccountPage }))), Sync: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.SyncPage }))), Learning: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.LearningCenter }))), Favorites: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.FavoritesPage }))), Messages: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.MessagesPage }))), Recents: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.RecentsPage }))), History: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.LearningHistoryPage }))), About: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.AboutPage }))) }
 const LazyGrow = { ReviewPlan: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.ReviewPlanPage }))), Reports: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.ReportsPage }))), WeakPicker: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.WeakPicker }))), Achievements: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.AchievementsPage }))) }
 const LazyHubs = { Learn: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.LearnHub }))), Adventure: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.AdventureHub }))), Grow: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.GrowHub }))), MapPicker: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.AdventureMapPicker }))) }
@@ -290,6 +292,7 @@ function PageOutlet({ route, path, params, notify, go: goFn, dark, setDark, pref
     case 'grow/achievements': return <LazyGrow.Achievements go={goFn} />
     // ===== 我的 =====
     case 'me/profile': return <LazyMe.Profile notify={notify} />
+    case 'me/customize': return <CustomizePageL notify={notify} />
     case 'me/account': return <LazyMe.Account notify={notify} />
     case 'me/sync': return <LazyMe.Sync notify={notify} />
     case 'me/learning': return <LazyMe.Learning />

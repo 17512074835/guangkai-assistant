@@ -18,6 +18,7 @@ import {
 } from '../db/quality-types'
 import { inspectAll } from '../lib/quality'
 import type { Tab } from '../App'
+import { back, useUIState } from '../lib/router'
 
 export type QualitySub = 'home' | 'issues' | 'review' | 'feedback'
 
@@ -263,7 +264,7 @@ function QualityHome({ go, notify }: Props) {
   return (
     <div className="page">
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <button className="back-btn" onClick={() => go('home')}><ChevronLeft size={18} /> 返回首页</button>
+        <button className="back-btn" onClick={() => back()}><ChevronLeft size={18} /> 返回</button>
       </div>
       <div className="page-header">
         <div><h1>题库质量管理</h1><p className="subtitle">全量质检 · 编辑留痕 · 联网搜题 · 人工审核（AI 永不自动改题）</p></div>
@@ -331,13 +332,15 @@ function QualityHome({ go, notify }: Props) {
 }
 
 /** 题目列表（筛选 + 搜索 + 点题看详情） */
-function IssueList({ go, notify, initialFilter, initialCourseId }: Props & { initialFilter?: string; initialCourseId?: string }) {
-  const [courseId, setCourseId] = useState<string>(initialCourseId ?? 'all')
-  const [type, setType] = useState<string>('all')
-  const [filter, setFilter] = useState<string>(initialFilter ?? 'all')
-  const [verify, setVerify] = useState<string>('all')
-  const [kw, setKw] = useState('')
-  const [limit, setLimit] = useState(60)
+function IssueList({ notify, initialFilter, initialCourseId }: Omit<Props, 'go'> & { initialFilter?: string; initialCourseId?: string }) {
+  // 筛选条件按「进入入口」分开记忆：从不同入口进来不会互相覆盖；返回时恢复原筛选
+  const uiKey = `quality:issues:${initialFilter ?? 'all'}:${initialCourseId ?? 'all'}`
+  const [courseId, setCourseId] = useUIState<string>(uiKey + ':course', initialCourseId ?? 'all')
+  const [type, setType] = useUIState<string>(uiKey + ':type', 'all')
+  const [filter, setFilter] = useUIState<string>(uiKey + ':filter', initialFilter ?? 'all')
+  const [verify, setVerify] = useUIState<string>(uiKey + ':verify', 'all')
+  const [kw, setKw] = useUIState<string>(uiKey + ':kw', '')
+  const [limit, setLimit] = useUIState<number>(uiKey + ':limit', 60)
   const [detail, setDetail] = useState<Question | null>(null)
   const [detailIssues, setDetailIssues] = useState<{ issue: QualityIssue; detail: string }[]>([])
   const courses = useLiveQuery(() => db.courses.toArray(), [], [])
@@ -375,7 +378,7 @@ function IssueList({ go, notify, initialFilter, initialCourseId }: Props & { ini
   return (
     <div className="page">
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <button className="back-btn" onClick={() => go('quality', { sub: 'home' })}><ChevronLeft size={18} /> 返回质量管理</button>
+        <button className="back-btn" onClick={() => back()}><ChevronLeft size={18} /> 返回质量管理</button>
       </div>
       <div className="page-header">
         <div><h1>题目列表</h1><p className="subtitle">筛选 {filterLabel(filter)} · 共 {rows.length} 题</p></div>
@@ -440,19 +443,19 @@ function IssueList({ go, notify, initialFilter, initialCourseId }: Props & { ini
 }
 
 /** 用户反馈列表 */
-function FeedbackList({ go, notify }: Props) {
+function FeedbackList({ notify }: Omit<Props, 'go'>) {
   const feedbacks = useLiveQuery(() => db.userFeedback.orderBy('submittedAt').reverse().toArray(), [], [] as UserFeedback[])
   const questions = useLiveQuery(() => db.questions.toArray(), [], [] as Question[])
   const courses = useLiveQuery(() => db.courses.toArray(), [], [])
   const qm = new Map(questions.map((q) => [q.id, q])); const cm = new Map(courses.map((c) => [c.id, c.name]))
-  const [status, setStatus] = useState<'all' | 'open' | 'resolved' | 'dismissed'>('all')
+  const [status, setStatus] = useUIState<'all' | 'open' | 'resolved' | 'dismissed'>('quality:feedback:status', 'all')
   const list = (feedbacks ?? []).filter((f) => status === 'all' || f.status === status)
   const [detail, setDetail] = useState<UserFeedback | null>(null)
 
   return (
     <div className="page">
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <button className="back-btn" onClick={() => go('quality', { sub: 'home' })}><ChevronLeft size={18} /> 返回质量管理</button>
+        <button className="back-btn" onClick={() => back()}><ChevronLeft size={18} /> 返回质量管理</button>
       </div>
       <div className="page-header"><div><h1>用户反馈</h1><p className="subtitle">刷题时点「题目有问题？」提交的纠错记录；反馈不会自动改题</p></div></div>
       <div className="seg-control">
@@ -496,7 +499,7 @@ function FeedbackList({ go, notify }: Props) {
 }
 
 export function QualityPages({ sub, go, notify, initialFilter, initialCourseId }: Props & { initialFilter?: string; initialCourseId?: string }) {
-  if (sub === 'issues') return <IssueList go={go} notify={notify} sub={sub} initialFilter={initialFilter} initialCourseId={initialCourseId} />
-  if (sub === 'feedback') return <FeedbackList go={go} notify={notify} sub={sub} />
+  if (sub === 'issues') return <IssueList notify={notify} sub={sub} initialFilter={initialFilter} initialCourseId={initialCourseId} />
+  if (sub === 'feedback') return <FeedbackList notify={notify} sub={sub} />
   return <QualityHome go={go} notify={notify} sub={sub} />
 }

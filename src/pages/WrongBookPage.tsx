@@ -4,18 +4,19 @@ import { BookX, Flag, ChevronDown, ChevronUp, CheckCircle2, AlertTriangle, Rotat
 import { db, submitAnswer, toggleWrongStar, reopenWrongQuestion, getQuestionAnswerHistory } from '../db'
 import { QUESTION_TYPE_LABELS, type AnswerHistory, type Question, type WrongQuestion } from '../db/types'
 import type { Tab } from '../App'
+import { useUIState } from '../lib/router'
 
 /** 错题专项复习：每科独立；可按错误次数/最近更新排序，只刷收藏，随机抽 50 道未掌握错题（不足全部），可重测已掌握。 */
 export function WrongBookPage({ go }: { go: (tab: Tab, courseId?: string | null) => void }) {
   const courses = useLiveQuery(() => db.courses.orderBy('name').toArray(), [], [])
   const wrongs = useLiveQuery(() => db.wrongQuestions.toArray(), [], [])
   const questions = useLiveQuery(() => db.questions.toArray(), [], [])
-  const [courseId, setCourseId] = useState<string | null>(null)
-  const [expanded, setExpanded] = useState<string | null>(null)
-  const [sortBy, setSortBy] = useState<'errors' | 'recent' | 'unmastered'>('errors')
-  const [starOnly, setStarOnly] = useState(false)
-  const [showMastered, setShowMastered] = useState(true)
-  const [searched, setSearched] = useState('')
+  const [courseId, setCourseId] = useUIState<string | null>('wrong:courseId', null)
+  const [expanded, setExpanded] = useUIState<string | null>('wrong:expanded', null)
+  const [sortBy, setSortBy] = useUIState<'errors' | 'recent' | 'unmastered'>('wrong:sortBy', 'errors')
+  const [starOnly, setStarOnly] = useUIState<boolean>('wrong:starOnly', false)
+  const [showMastered, setShowMastered] = useUIState<boolean>('wrong:showMastered', true)
+  const [searched, setSearched] = useUIState<string>('wrong:searched', '')
 
   const qMap = useMemo(() => new Map((questions ?? []).map((q) => [q.id, q])), [questions])
 

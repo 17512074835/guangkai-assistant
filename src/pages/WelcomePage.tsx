@@ -142,8 +142,9 @@ export function WelcomePage({ onDone }: { onDone: () => void }) {
         <p className="welcome-hello">欢迎回来，今天也一起把题刷明白。</p>
 
         <div className="welcome-stats">
-          <div><b>{courses || 10}</b><span>门课程</span></div>
-          <div><b>{questions || 3164}</b><span>道题目</span></div>
+          {/* v1.2.4：不再使用写死的兜底数字（10 / 3164），只显示本地库真实统计；空库显示「—」 */}
+          <div><b>{courses > 0 ? courses : '—'}</b><span>门课程</span></div>
+          <div><b>{questions > 0 ? questions : '—'}</b><span>道题目</span></div>
           <div><b>离线</b><span>可用</span></div>
         </div>
 

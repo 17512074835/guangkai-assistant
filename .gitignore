@@ -25,3 +25,4 @@ testdata/_ios_full_log.txt
 testdata/_ios_artifacts_v140/
 testdata/_v140_remote_sha.txt
 .tmpbuild/
+testdata/_ios_artifacts_v141/

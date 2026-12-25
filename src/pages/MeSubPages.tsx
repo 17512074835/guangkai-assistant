@@ -293,7 +293,7 @@ export function SyncPage({ notify }: { notify: (m: string) => void }) {
       <div className="card">
         <div className="sync-status-row"><Cloud size={18} /><b>{configured ? (acc?.mode === 'cloud' ? '云端已配置 · 已登录云端账号' : '云端已配置 · 未登录云端账号') : '云端服务未配置（仅本地保存）'}</b></div>
         {configured && cfg && <p className="permission-hint">后端：{cfg.url} · 来源：{source === 'runtime' ? '本机设置' : '构建环境变量'}</p>}
-        {configured && acc?.mode !== 'cloud' && <p className="permission-hint">云端已可用，但还没登录云端账号：到「我的 → 账号与安全」登录或注册（第一次用当前邮箱，注册后按邮件验证）。</p>}
+        {configured && acc?.mode !== 'cloud' && <p className="permission-hint">云端已可用，但还没登录云端账号：到「我的 → 账号与安全」注册或登录云端账号（若项目开启了邮箱确认，注册后按邮件里的链接验证；已关闭时注册即登录）。</p>}
         <p className="permission-hint">同步状态：{st.lastResult === 'success' ? '上次同步成功' : st.lastResult === 'failed' ? '上次同步失败' : '还没有同步过'} · 最近同步时间：{st.lastSyncAt ? fmtDateTime(st.lastSyncAt) : '—'}{st.lastError ? `（${st.lastError}）` : ''}{st.dirty ? ' · 本地有尚未同步的更改' : ' · 本地与上次同步一致'}</p>
         <p className="permission-hint">自动同步：{autoAvailable ? '已开启（每 3 分钟最多一次；切回前台、网络恢复时也会尝试）' : (configured ? '登录云端账号后自动开启' : '未配置后端')}</p>
         {!configured && <p className="permission-hint">要开启跨设备同步：在 Supabase 建项目，把 URL 与 anon key 配到构建环境变量或下面「云端服务设置」，并执行 README 里的建表和 RLS 语句。未配置时应用照常本地使用，登录为本地账号模式。</p>}

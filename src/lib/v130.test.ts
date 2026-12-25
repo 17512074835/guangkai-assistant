@@ -48,7 +48,7 @@ describe('v1.3.0 原生适配层', () => {
   })
   it('原生导出走 Filesystem Cache + Share 分享面板', () => {
     expect(nativeSrc).toContain('Directory.Cache')
-    expect(nativeSrc).toContain('Share.share({ title: safeName, files: [res.uri] })')
+    expect(nativeSrc).toContain('files: [res.uri]')
     expect(nativeSrc).toContain('Filesystem.writeFile')
     expect(nativeSrc).toContain("Encoding.UTF8")
   })
@@ -82,15 +82,26 @@ describe('v1.3.0 原生适配层', () => {
 describe('v1.3.0 原生导出与启动接线', () => {
   it('备份导出先 saveNativeText，失败回退网页下载', () => {
     expect(meSrc).toContain('saveNativeText(name, text)')
+    expect(meSrc).toContain("nativeRes === 'shared'")
+    expect(meSrc).toContain("nativeRes === 'cancel'")
     expect(meSrc).toContain('a.href = url')
   })
-  it('课程数据导出先 saveNativeText', () => {
+  it('课程数据导出先 saveNativeText（取消分享不再偷偷下载）', () => {
     expect(courseSrc).toContain('saveNativeText(name, text)')
+    expect(courseSrc).toContain("nativeRes === 'shared'")
+    expect(courseSrc).toContain("nativeRes === 'cancel'")
     expect(courseSrc).toContain('URL.createObjectURL(blob)')
   })
-  it('年度报告图片先 saveNativeBase64', () => {
+  it('年度报告图片先 saveNativeBase64（取消分享不再偷偷下载）', () => {
     expect(advSrc).toContain('saveNativeBase64(name, base64)')
+    expect(advSrc).toContain("nativeRes === 'shared'")
+    expect(advSrc).toContain("nativeRes === 'cancel'")
     expect(advSrc).toContain('splitDataUrl(image)')
+  })
+  it('原生保存结果区分 web / shared / cancel / error，取消分享不当作成功', () => {
+    expect(nativeSrc).toContain("export type NativeSaveResult = 'web' | 'shared' | 'cancel' | 'error'")
+    expect(nativeSrc).toContain('isCancelError')
+    expect(nativeSrc).toContain("'cancel' : 'error'")
   })
   it('原生壳内跳过 Service Worker 注册（资源已内置），网页版照常注册', () => {
     expect(mainSrc).toContain('if (!isNativeApp()) registerSW({ immediate: true })')

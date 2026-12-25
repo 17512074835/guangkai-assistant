@@ -7,7 +7,7 @@ import { QUALITY_LABELS } from '../db/quality-types'
 import { PdfImportSheet } from '../components/PdfImportSheet'
 import { HtmlImportSheet } from '../components/HtmlImportSheet'
 import { VerifySheet, BatchVerifyPanel } from '../components/VerifySheets'
-import { saveNativeText } from '../lib/nativeApp'
+import { saveNativeText, isNativeApp } from '../lib/nativeApp'
 
 export function CourseDetailPage({
   courseId,
@@ -107,10 +107,13 @@ export function CourseDetailPage({
     }
     const text = JSON.stringify(data, null, 2)
     const name = `${course.name}-课程数据.json`
-    if (await saveNativeText(name, text)) {
+    const nativeRes = await saveNativeText(name, text)
+    if (nativeRes === 'shared') {
       notify('已导出本课程数据（原生分享：可「存储到文件」）')
       return
     }
+    if (nativeRes === 'cancel') { notify('已取消分享（未导出文件）'); return }
+    if (nativeRes === 'error' && isNativeApp()) { notify('原生分享不可用，正在改用浏览器下载'); }
     const blob = new Blob([text], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)

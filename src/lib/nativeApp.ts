@@ -1,8 +1,8 @@
-/** Capacitor iOS 原生适配层（v1.3）：
- *  - isNativeApp(): 是否运行在 Capacitor 原生壳内（网页版返回 false，全部逻辑不生效）
+/** Capacitor iOS 原生适配层（v1.3.0）：
+ *  - isNativeApp(): 是否运行在 Capacitor 原生壳内（网页版返回 false，所有原生逻辑不生效）
  *  - syncNativeStatusBar(dark): 状态栏文字颜色跟随应用主题
- *  - saveNativeText / saveNativeBase64: 原生端导出文件走「写入沙盒 Cache + 系统分享面板（存储到文件 / AirDrop / 拷贝）」
- *  网页端保持原有 <a download> 行为，由调用方在返回 false 时回退。
+ *  - saveNativeText / saveNativeBase64: 原生端导出文件 = 写入沙盒 Cache + 系统分享面板（存储到文件 / AirDrop / 存入相册）
+ *    返回值区分：web（非原生壳，调用方走 <a download>）/ shared（已弹出分享面板并完成）/ cancel（用户取消分享）/ error（原生导出失败）
  */
 export function isNativeApp(): boolean {
   try {
@@ -30,6 +30,13 @@ export function splitDataUrl(dataUrl: string): { base64: string; mime: string } 
   return { mime: m[1] || 'application/octet-stream', base64: m[2] || '' }
 }
 
+export type NativeSaveResult = 'web' | 'shared' | 'cancel' | 'error'
+
+function isCancelError(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String((e as any)?.message ?? e ?? '')
+  return /cancel/i.test(msg) || (e as any)?.code === 'cancel'
+}
+
 async function writeAndShare(name: string, data: string, encoding?: 'utf8'): Promise<void> {
   const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
   const { Share } = await import('@capacitor/share')
@@ -41,19 +48,19 @@ async function writeAndShare(name: string, data: string, encoding?: 'utf8'): Pro
     ...(encoding === 'utf8' ? { encoding: Encoding.UTF8 } : {}),
     recursive: true,
   })
-  await Share.share({ title: safeName, files: [res.uri] })
+  await Share.share({ title: safeName, files: [res.uri], dialogTitle: '导出 ' + safeName })
 }
 
-/** 导出文本文件（JSON 备份、课程数据）。原生端成功返回 true；网页端返回 false（调用方回退 <a download>）。 */
-export async function saveNativeText(name: string, text: string): Promise<boolean> {
-  if (!isNativeApp()) return false
-  try { await writeAndShare(name, text, 'utf8'); return true } catch { return false }
+/** 导出文本文件（JSON 备份、课程数据）。 */
+export async function saveNativeText(name: string, text: string): Promise<NativeSaveResult> {
+  if (!isNativeApp()) return 'web'
+  try { await writeAndShare(name, text, 'utf8'); return 'shared' } catch (e) { return isCancelError(e) ? 'cancel' : 'error' }
 }
 
-/** 导出 base64 二进制文件（年度报告图片等）。原生端成功返回 true；网页端返回 false。 */
-export async function saveNativeBase64(name: string, base64: string): Promise<boolean> {
-  if (!isNativeApp()) return false
-  try { await writeAndShare(name, base64); return true } catch { return false }
+/** 导出 base64 二进制文件（年度报告图片等）。 */
+export async function saveNativeBase64(name: string, base64: string): Promise<NativeSaveResult> {
+  if (!isNativeApp()) return 'web'
+  try { await writeAndShare(name, base64); return 'shared' } catch (e) { return isCancelError(e) ? 'cancel' : 'error' }
 }
 
 /** 状态栏样式跟随应用深浅色（iOS 状态栏文字：深色背景用浅色文字）。 */

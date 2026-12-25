@@ -15,7 +15,7 @@ import type { MapLevelState, DressSlot, AiRole, YearReport } from '../db/adventu
 import type { AiContext } from '../db/adventure'
 import { PetFigure } from '../components/PetArt'
 import { titleDisplayName, dressBgClass } from '../lib/dressNames'
-import { saveNativeBase64, splitDataUrl } from '../lib/nativeApp'
+import { saveNativeBase64, splitDataUrl, isNativeApp } from '../lib/nativeApp'
 
 // ================= 冒险地图 =================
 
@@ -529,12 +529,17 @@ export function YearReportPage({ onBack }: { onBack: () => void }) {
     void (async () => {
       try {
         const { base64 } = splitDataUrl(image)
-        if (await saveNativeBase64(name, base64)) { setMsg('报告图片已导出（原生分享：可存储到文件或相册）'); return }
+        const nativeRes = await saveNativeBase64(name, base64)
+        if (nativeRes === 'shared') { setMsg('报告图片已导出（原生分享：可存储到文件或相册）'); return }
+        if (nativeRes === 'cancel') { setMsg('已取消分享（未导出图片）'); return }
+        if (nativeRes === 'error' && isNativeApp()) { setMsg('原生分享不可用，正在改用浏览器下载') }
       } catch { /* 回退到网页下载 */ }
-      const a = document.createElement('a')
-      a.href = image
-      a.download = name
-      a.click()
+      try {
+        const a = document.createElement('a')
+        a.href = image
+        a.download = name
+        a.click()
+      } catch { setMsg('导出失败：请长按图片保存到相册') }
     })()
   }
 

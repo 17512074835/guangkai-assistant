@@ -1185,7 +1185,11 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
     const existingVerificationIds = new Set((await db.verifications.toArray()).map((r) => r.id))
     const existingPlatformIds = new Set((await db.platformAnswers.toArray()).map((r) => r.id))
 
-    const activeCourseIds = new Set<string>() // 备份里真正生效的课程 id
+    // 课程归属（v1.2.4 修复）：本地已存在的课程（id 相同，无论本次是否新增/覆盖）也算「本地可用」。
+    // 原实现只把「本次新导入的课程」放进 activeCourseIds，导致「设备已有内置 10 门课 → 从备份/云端恢复」
+    // 时错题、答题历史、轮次、考试、核查、平台答案被整体跳过。现在只按 id 去重，已存在记录一律不覆盖。
+    const usableCourseIds = new Set<string>()
+    for (const c of existingCourses) usableCourseIds.add(c.id)
 
     for (const c of backup.courses) {
       const nameKey = c.name.trim().toLowerCase()
@@ -1193,7 +1197,7 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
       if (existingIds.has(c.id) || sameName) {
         if (opts.overwrite && sameName && sameName.id === c.id) {
           await db.courses.put({ ...c, name: c.name.trim() })
-          activeCourseIds.add(c.id)
+          usableCourseIds.add(c.id)
           result.addedCourses += 1
         } else {
           result.skippedCourses += 1
@@ -1201,14 +1205,14 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
         continue
       }
       await db.courses.add({ ...c, name: c.name.trim() })
-      activeCourseIds.add(c.id)
+      usableCourseIds.add(c.id)
       existingIds.add(c.id)
       existingNames.set(nameKey, c)
       result.addedCourses += 1
     }
 
     for (const q of backup.questions) {
-      if (!activeCourseIds.has(q.courseId) || existingQuestionIds.has(q.id)) {
+      if (!usableCourseIds.has(q.courseId) || existingQuestionIds.has(q.id)) {
         result.skippedQuestions += 1
         continue
       }
@@ -1217,43 +1221,44 @@ export async function importBackup(input: unknown, opts: { overwrite?: boolean }
       result.addedQuestions += 1
     }
 
+    // 学习记录：课程本地存在（原有或新增）且记录 id 不存在才导入；已存在的本地记录一律保留。
     for (const w of backup.wrongQuestions) {
-      if (!activeCourseIds.has(w.courseId) || existingWrongIds.has(w.id)) continue
+      if (!usableCourseIds.has(w.courseId) || existingWrongIds.has(w.id)) continue
       await db.wrongQuestions.add(w)
       existingWrongIds.add(w.id)
       result.addedWrongQuestions += 1
     }
 
     for (const r of backup.rounds ?? []) {
-      if (!activeCourseIds.has(r.courseId) || existingRoundIds.has(r.id)) continue
+      if (!usableCourseIds.has(r.courseId) || existingRoundIds.has(r.id)) continue
       await db.rounds.add(r)
       existingRoundIds.add(r.id)
       result.addedRounds += 1
     }
 
     for (const a of backup.answerHistory) {
-      if (!activeCourseIds.has(a.courseId) || existingHistoryIds.has(a.id)) continue
+      if (!usableCourseIds.has(a.courseId) || existingHistoryIds.has(a.id)) continue
       await db.answerHistory.add(a)
       existingHistoryIds.add(a.id)
       result.addedAnswerHistory += 1
     }
 
     for (const e of backup.exams ?? []) {
-      if (!activeCourseIds.has(e.courseId) || existingExamIds.has(e.id)) continue
+      if (!usableCourseIds.has(e.courseId) || existingExamIds.has(e.id)) continue
       await db.exams.add(e)
       existingExamIds.add(e.id)
       result.addedExams += 1
     }
 
     for (const v of backup.verifications ?? []) {
-      if (!activeCourseIds.has(v.courseId) || existingVerificationIds.has(v.id)) continue
+      if (!usableCourseIds.has(v.courseId) || existingVerificationIds.has(v.id)) continue
       await db.verifications.add(v)
       existingVerificationIds.add(v.id)
       result.addedVerifications += 1
     }
 
     for (const p of backup.platformAnswers ?? []) {
-      if (!activeCourseIds.has(p.courseId) || existingPlatformIds.has(p.id)) continue
+      if (!usableCourseIds.has(p.courseId) || existingPlatformIds.has(p.id)) continue
       await db.platformAnswers.add(p)
       existingPlatformIds.add(p.id)
       result.addedPlatformAnswers += 1

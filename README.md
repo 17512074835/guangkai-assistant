@@ -122,6 +122,9 @@ create table if not exists public.gk_sync (
   updated_at timestamptz not null default now()
 );
 alter table public.gk_sync enable row level security;
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.gk_sync to authenticated;
+revoke all on public.gk_sync from anon;
 drop policy if exists "own sync rows" on public.gk_sync;
 create policy "own sync rows" on public.gk_sync
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
@@ -136,3 +139,5 @@ create policy "own sync rows" on public.gk_sync
 3. 邮箱验证 / 密码重置邮件由 Supabase Auth 发送；免费额度足够个人使用。
 
 未配置这两个变量时，应用照常以本地模式运行。
+
+> 实测发现：新项目「Enforce RLS / 不自动授予 Data API 权限」时，只建表 + RLS 策略会得到 `permission denied for table gk_sync`，必须补上面三条 `grant ... to authenticated` / `revoke ... from anon`（RLS 仍然生效：每个账号只能读写 `auth.uid() = user_id` 的那一行）。已在项目 muxwflqzepuocwshpiwa 执行并验证通过（真实 Supabase 端到端 10/10：注册→同步上传 3164 题→第二台设备拉取→双向合并→token 续期）。

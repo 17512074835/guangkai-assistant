@@ -48,8 +48,11 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,html,svg,png,ico,webmanifest}'],
-        globIgnores: ['pdfjs/**', 'icons/icon-master-1024.png'],
+        // v1.2.4：包含 json（builtin-backup.json 内置题库）→ 首次离线启动也能载入内置题库
+        globPatterns: ['**/*.{js,html,json,svg,png,ico,webmanifest}'],
+        globIgnores: ['pdfjs/**', 'icons/icon-master-1024.png', '404.html'],
+        // 内置题库约 1.9MB，Workbox 默认单文件上限 2MB，留足余量
+        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // pdf.js 体积较大，只在被使用时按需缓存（仍然离线可用）
         runtimeCaching: [
           {

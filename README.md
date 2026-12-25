@@ -1,4 +1,4 @@
-# 广开智能答题助手  v1.2.4
+# 广开智能答题助手  v1.3.0
 
 广东开放大学学习者的刷题 PWA：课程管理、独立题库、PDF 导入、随机刷题、错题本、模拟考试、答案核查、每日打卡与奖励、学习冒险乐园（宠物 / 宝箱 / 挑战赛 / 冒险地图 / AI 学习伙伴 / 年度报告）与备份恢复。
 
@@ -6,10 +6,42 @@
 
 https://17512074835.github.io/guangkai-assistant/
 
-首次在手机 / 电脑打开会自动载入内置题库（9 门课 · 2565 题，含新增「经济法基础」）；也可在「我的」里手动一键载入。
+首次在手机 / 电脑打开会自动载入内置题库（10 门课 · 3164 题，含「形势与政策」「经济法基础」）；也可在「我的」里手动一键载入。
 
 - iPhone / iPad：Safari 打开上面地址 → 分享 → 添加到主屏幕，之后像 App 一样全屏运行，离线可用。
 - 数据保存在本机 IndexedDB，可在「我的 → 导出全部数据」备份为 JSON。
+
+## iOS 个人安装版（Capacitor 6，v1.3.0）
+
+同一份 React + Vite 应用同时构建为：
+
+- **网页版 / PWA**：GitHub Pages 子路径 `BASE_PATH=/guangkai-assistant/`，产物 `dist/`
+- **iOS 原生壳**：`BASE_PATH=/`，产物 `dist-ios/`，经 `npx cap sync ios` 拷入 `ios/App/App/public`，由 Xcode 编译
+
+配置：`capacitor.config.ts`（appId `com.guangkai.assistant`、appName「广开智能答题助手」、webDir `dist-ios`）。
+iOS 工程：`ios/App`（Xcode 工程 `App.xcodeproj`、共享 scheme `App`、`MainViewController.swift` 开启左缘右滑返回手势）。
+图标：`ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png`（1024×1024，无 alpha）；启动图 `Splash.imageset`。
+
+### 原生端适配要点
+
+- 状态栏：文字颜色跟随应用深浅主题（`@capacitor/status-bar`）
+- 安全区：页面全屏铺开，`env(safe-area-inset-top/bottom)` 处理刘海、灵动岛与底部手势条（`src/v130-ios.css` 只作用于 `html.native-ios`）
+- 返回：启用 WKWebView `allowsBackForwardNavigationGestures`，左缘右滑触发 `history.back()` → `popstate`，与 hash 路由栈一致
+- 导出文件：备份 JSON、课程数据、年度报告图片在原生端改为「写入沙盒 Cache + 系统分享面板（存储到文件 / AirDrop）」，网页端保持原 `<a download>`
+- 数据：IndexedDB、题库、学习记录与网页版完全同一套代码；`dist-ios/builtin-backup.json` 随包内置，首次启动离线可用
+
+### 构建方式
+
+- 推送到 `main` 后 GitHub Actions 自动运行：`Deploy to GitHub Pages`（网页版）与 `iOS Build (Capacitor)`（macOS 15，`.github/workflows/ios.yml`）
+- 工作流步骤：类型检查 → 单元测试 → `npm run build:ios` → `npx cap sync ios` → `pod install` → `xcodebuild build`（无签名编译验证，产物明确标注不可安装）→ 若仓库配置了 Apple 签名 Secrets 则 `xcodebuild archive` + `exportArchive` 导出已签名 IPA，并 `codesign --verify` 校验
+- 签名 Secrets：`IOS_TEAM_ID`、`IOS_CERT_P12_BASE64`、`IOS_CERT_PASSWORD`、`IOS_PROVISIONING_PROFILE_BASE64`，可选 `IOS_EXPORT_METHOD`（默认 `development`）
+
+### 免费 Apple 账号与自动化签名
+
+免费个人 Apple ID 的 Personal Team 证书/描述文件需要在 Xcode 里交互式登录 Apple ID、并注册设备 UDID 后才能生成，且 7 天过期、最多 3 个 App、无推送；GitHub Actions 的 macOS 运行器没有交互式 Apple ID 会话，因此**免费账号无法在 CI 里全自动产出可安装的已签名 IPA**。可行路径：
+
+1. 免费账号：在任意 Mac 上用 Xcode 打开 `ios/App/App.xcworkspace`（需先 `npx cap sync ios && pod install`），登录 Apple ID 选 Personal Team，连接 iPhone 15 Pro Max 后 Run；或使用 AltStore / Sideloadly 在 Windows 上用免费 Apple ID 自签（同样 7 天有效）。
+2. 付费 Apple Developer Program（$99/年）：在 Apple Developer 后台创建证书 + 含设备 UDID 的 Ad Hoc/Development 描述文件，把 p12 与 mobileprovision 的 base64 写入上面的 Secrets，工作流即可自动产出可安装的签名 IPA。
 
 ## 本地开发（Windows 11，Node 20+）
 

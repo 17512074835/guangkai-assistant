@@ -4,16 +4,22 @@ import { VitePWA } from 'vite-plugin-pwa'
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** 构建时把 data/guangkai-backup.json 复制到 dist/builtin-backup.json（内置题库，供手机端首次自动载入） */
+/** 构建时把 data/guangkai-backup.json 复制到 <outDir>/builtin-backup.json（内置题库，供手机端首次自动载入）
+ *  v1.3：写入实际构建输出目录（web 的 dist / iOS 的 dist-ios 都能拿到内置题库） */
 function copyBuiltinBackup() {
+  let outDir = 'dist'
   return {
     name: 'copy-builtin-backup',
+    configResolved(config: any) {
+      if (config?.build?.outDir) outDir = config.build.outDir
+    },
     closeBundle() {
       const src = path.resolve(__dirname, 'data/guangkai-backup.json')
-      const dst = path.resolve(__dirname, 'dist/builtin-backup.json')
+      const dst = path.resolve(__dirname, outDir, 'builtin-backup.json')
+      try { fs.mkdirSync(path.dirname(dst), { recursive: true }) } catch { /* ignore */ }
       if (fs.existsSync(src)) {
         fs.copyFileSync(src, dst)
-        console.log('[copy-builtin-backup] copied to dist/builtin-backup.json')
+        console.log(`[copy-builtin-backup] copied to ${outDir}/builtin-backup.json`)
       }
     },
   }

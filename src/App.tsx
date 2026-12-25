@@ -32,6 +32,7 @@ import { APP_VERSION } from './version'
 import { loadPrefs, savePrefs, normalizePrefs, applyPrefs, resolveDark, systemDark, type Prefs } from './lib/prefs'
 import { useRoute, navigate, back, switchPrimary, startRouter, useScrollRestore, type RouteState, getUIState } from './lib/router'
 import { recordVisit, getProfile } from './db/appdata'
+import { syncNativeStatusBar } from './lib/nativeApp'
 import { titleOf, primaryOf, PRIMARY_TABS, QUICK_ACTIONS } from './lib/nav'
 
 /** 兼容旧 go(tab, arg) 签名：映射到新路由 */
@@ -91,7 +92,7 @@ export default function App() {
       return () => mq.removeEventListener?.('change', onChange)
     }
   }, [])
-  useEffect(() => { applyPrefs(prefs, sysDark); savePrefs(prefs) }, [prefs, sysDark])
+  useEffect(() => { applyPrefs(prefs, sysDark); savePrefs(prefs); void syncNativeStatusBar(dark) }, [prefs, sysDark, dark])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 2600); return () => clearTimeout(t) }, [toast])
   // 滚动位置记忆
   useScrollRestore()

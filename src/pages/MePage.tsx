@@ -6,6 +6,7 @@ import { loadAiSettings, saveAiSettings, clearAiSettings, type AiSettings } from
 import { loadSearchSettings, saveSearchSettings, clearSearchSettings, PROVIDER_LABELS, DEFAULT_SEARXNG_ENDPOINT, type SearchSettings, type SearchProviderId } from '../lib/search'
 import type { Tab } from '../App'
 import { APP_VERSION } from '../version'
+import { saveNativeText } from '../lib/nativeApp'
 
 export function MePage({
   dark,
@@ -151,13 +152,20 @@ export function MePage({
 
   const doExport = async () => {
     const data = await exportAll()
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
+    const text = JSON.stringify(data, null, 2)
     const d = new Date()
     const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`
+    // iOS 原生端：写入沙盒 Cache 并弹出系统分享面板（存储到「文件」/ AirDrop / 拷贝）
+    const name = `广开助手-备份-${stamp}.json`
+    if (await saveNativeText(name, text)) {
+      notify(`已导出 ${data.courses.length} 门课程、${data.questions.length} 道题（原生分享：可「存储到文件」）`)
+      return
+    }
+    const blob = new Blob([text], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
     a.href = url
-    a.download = `广开助手-备份-${stamp}.json`
+    a.download = name
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 5000)
     notify(`已导出 ${data.courses.length} 门课程、${data.questions.length} 道题`)

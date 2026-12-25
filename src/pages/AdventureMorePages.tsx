@@ -15,6 +15,7 @@ import type { MapLevelState, DressSlot, AiRole, YearReport } from '../db/adventu
 import type { AiContext } from '../db/adventure'
 import { PetFigure } from '../components/PetArt'
 import { titleDisplayName, dressBgClass } from '../lib/dressNames'
+import { saveNativeBase64, splitDataUrl } from '../lib/nativeApp'
 
 // ================= 冒险地图 =================
 
@@ -523,10 +524,18 @@ export function YearReportPage({ onBack }: { onBack: () => void }) {
   }
   const downloadImage = () => {
     if (!image) return
-    const a = document.createElement('a')
-    a.href = image
-    a.download = `广开助手-${year}年度学习报告.png`
-    a.click()
+    const name = `广开助手-${year}年度学习报告.png`
+    // iOS 原生端：data URL → 沙盒 Cache 文件 + 系统分享面板（存储到文件 / 照片 / AirDrop）
+    void (async () => {
+      try {
+        const { base64 } = splitDataUrl(image)
+        if (await saveNativeBase64(name, base64)) { setMsg('报告图片已导出（原生分享：可存储到文件或相册）'); return }
+      } catch { /* 回退到网页下载 */ }
+      const a = document.createElement('a')
+      a.href = image
+      a.download = name
+      a.click()
+    })()
   }
 
   if (!report) return <div className="page"><div className="card muted center">正在生成报告…</div></div>

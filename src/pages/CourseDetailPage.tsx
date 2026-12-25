@@ -7,6 +7,7 @@ import { QUALITY_LABELS } from '../db/quality-types'
 import { PdfImportSheet } from '../components/PdfImportSheet'
 import { HtmlImportSheet } from '../components/HtmlImportSheet'
 import { VerifySheet, BatchVerifyPanel } from '../components/VerifySheets'
+import { saveNativeText } from '../lib/nativeApp'
 
 export function CourseDetailPage({
   courseId,
@@ -104,10 +105,16 @@ export function CourseDetailPage({
       answerHistory: hs,
       exportedAt: Date.now(),
     }
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const text = JSON.stringify(data, null, 2)
+    const name = `${course.name}-课程数据.json`
+    if (await saveNativeText(name, text)) {
+      notify('已导出本课程数据（原生分享：可「存储到文件」）')
+      return
+    }
+    const blob = new Blob([text], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `${course.name}-课程数据.json`
+    a.download = name
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 5000)
     notify('已导出本课程数据')

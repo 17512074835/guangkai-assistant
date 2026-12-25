@@ -412,10 +412,11 @@ export function AboutPage({ notify }: { notify: (m: string) => void }) {
       <SubTop title="关于" desc="版本信息 · 更新记录 · 数据说明" />
       <div className="card about-hero">
         <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" />
-        <div><div className="about-name">广开智能答题助手</div><div className="about-ver">v{APP_VERSION} · PWA 离线可用</div></div>
+        <div><div className="about-name">广开智能答题助手</div><div className="about-ver">v{APP_VERSION} · PWA / iOS 离线可用</div></div>
       </div>
       <div className="section-title">更新记录</div>
       <div className="list">
+        <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.3.0 iOS 个人安装版（Capacitor）</div><div className="sub">新增 iOS 原生外壳工程（Capacitor 6，Bundle ID com.guangkai.assistant，iPhone 竖屏）：状态栏样式跟随深浅主题、左缘右滑返回上一页、全屏安全区适配 iPhone 15 Pro Max、长按不弹链接预览；备份/课程/年度报告在原生端改为「原生写文件 + 系统分享面板」（存储到文件 / AirDrop），网页端保持原下载方式；iOS 构建产物内置内置题库 builtin-backup.json，首次启动即可离线使用；网页版 / GitHub Pages 与全部既有功能、题库、数据保持不变</div></div></div>
         <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2.4 修复备份恢复与离线首开</div><div className="sub">修复设备已有课程时恢复备份会跳过错题、答题历史、练习轮次、考试记录的问题（备份恢复与云端同步共用同一套导入规则，只补缺不覆盖已有）；内置题库加入 PWA 离线预缓存，首次离线启动也能载入 10 门 3164 题，欢迎页不再显示写死的虚假题数（空库显示「—」）；修复薄弱知识点「按此知识点专项刷题」点击后停在选课页的问题</div></div></div>
         <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2.3 界面修复与内置题库扩充</div><div className="sub">修复首页左上角显示内部称号代码而非中文名的问题：称号/头像框/背景统一经中文名解析；首页顶栏改为品牌 Logo + 广开智能答题助手；全站图标与页面标题、间距、字体统一；内置题库并入分科目题库（10 门 3164 题，新增形势与政策，补齐 599 题，修复 52 道选项损坏题）</div></div></div>
         <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2.2 返回修复 · 头像与背景 · 卡通宠物</div><div className="sub">修复部分页面返回直接跳首页（无上一页时返回所属一级页面）；个人中心支持自定义头像（上传/裁剪/缩放）与背景（内置素材/上传图片/渐变/纯色）；宠物改为原创卡通形象（猫/狗/兔/狐/熊/龙）并支持上传图片与简单绘画；保留等级经验与全部旧数据</div></div></div>

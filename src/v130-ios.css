@@ -1,0 +1,53 @@
+/* ===== v1.3.0 iOS 原生外壳适配（仅当运行在 Capacitor 原生壳内时生效：html.native-ios） =====
+ * 网页版（GitHub Pages PWA）完全不受影响：选择器都带 .native-ios 前缀。
+ */
+
+/* 原生壳基础：状态栏/安全区已在页面里用 env() 处理，这里只做 iOS WebView 的手感修正 */
+html.native-ios {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+html.native-ios body {
+  background: var(--bg);
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+/* 长按不选中界面文字（输入框、题目内容除外） */
+html.native-ios .tabbar,
+html.native-ios .side-nav,
+html.native-ios .top-brand,
+html.native-ios .page-header,
+html.native-ios .section-title {
+  -webkit-user-select: none;
+  user-select: none;
+}
+html.native-ios input,
+html.native-ios select,
+html.native-ios textarea {
+  font-size: max(16px, 1em); /* 避免 iOS 聚焦输入框时自动放大页面 */
+}
+html.native-ios button { touch-action: manipulation; }
+
+/* 全屏页（欢迎页 / 登录页 / 启动屏）：状态栏叠加模式下补上顶部安全区 */
+html.native-ios .welcome-page,
+html.native-ios .auth-page,
+html.native-ios .boot-screen {
+  padding-top: calc(28px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+}
+html.native-ios .boot-screen { padding-top: env(safe-area-inset-top, 0px); }
+
+/* 底部固定元素：底部手势条安全区（页面已有变量的继续沿用变量） */
+html.native-ios .tabbar { padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
+
+/* 底部弹层：底部安全区 */
+html.native-ios .sheet,
+html.native-ios .modal-card { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+
+/* 横屏/窄屏不出现横向滚动条 */
+html.native-ios body { overflow-x: hidden; }
+
+/* iPhone 15 Pro Max 等大屏：内容最大宽度沿用全站设定（--content-max），居中显示 */

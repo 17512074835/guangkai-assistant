@@ -13,3 +13,10 @@ testdata/__pycache__/
 *.xcresult
 ios-build/
 build-output/
+
+# iOS 编译产物/日志（本地下载的 artifact，不提交）
+testdata/_ios_artifacts/
+testdata/_ios_artifacts_latest/
+deliverables/
+testdata/_ios_build_log.txt
+testdata/_ios_full_log.txt

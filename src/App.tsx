@@ -127,7 +127,7 @@ export default function App() {
     return () => { cancelled = true }
   }, [])
 
-  // 首次打开自动载入内置题库
+  // 首次打开自动载入内置题库（v1.2.4：失败不再静默；不写标记，下次启动/联网后重试）
   useEffect(() => {
     let cancelled = false
     const run = async () => {
@@ -137,13 +137,16 @@ export default function App() {
         if (count > 0) { localStorage.setItem('gk-builtin-autoloaded', '1'); return }
         notify('正在载入内置题库…')
         const res = await fetch(`${import.meta.env.BASE_URL}builtin-backup.json`)
-        if (!res.ok) return
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const parsed = await res.json()
         if (cancelled) return
         const r = await importBackup(parsed)
         localStorage.setItem('gk-builtin-autoloaded', '1')
         notify(`已载入内置题库：${r.addedCourses} 门课 · ${r.addedQuestions} 题`)
-      } catch { /* ignore */ }
+      } catch (e) {
+        if (cancelled) return
+        notify(`内置题库载入失败（${e instanceof Error ? e.message : '未知错误'}）：可到「我的 → 一键载入内置题库」重试`)
+      }
     }
     void run()
     return () => { cancelled = true }

@@ -110,6 +110,41 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kpRequest])
 
+  // 来自薄弱知识点分析的专项刷题（v1.2.4 修复）：App 的 WeakAnalysisPage.onPractice 把请求写进 sessionStorage
+  // 的 gk-kp-request 并跳转到这里；本页此前只认 kpRequest prop（App 从未传入），导致点了停在选课页。
+  // 这里读一次即删（防止刷新/重复触发），并按知识点开一轮。
+  useEffect(() => {
+    let cancelled = false
+    const run = async () => {
+      let req: { courseId: string; knowledgePoint: string } | null = null
+      try {
+        const raw = sessionStorage.getItem('gk-kp-request')
+        if (raw) { sessionStorage.removeItem('gk-kp-request'); req = JSON.parse(raw) }
+      } catch { req = null }
+      if (!req || cancelled || !req.courseId || !req.knowledgePoint) return
+      setStartError('')
+      setStarting(true)
+      try {
+        const { round: r, poolSize } = await startKnowledgePointRound(req.courseId, req.knowledgePoint, inferKnowledgePoint)
+        if (cancelled) return
+        if (r.questionIds.length === 0) { setStartError(`「${req.knowledgePoint}」下暂时没有题目。`); return }
+        setCourseId(req.courseId)
+        onCourseChange?.(req.courseId)
+        setMode('normal')
+        setRound(r)
+        setIdx(0)
+        setNotice(`专项刷题 · 知识点「${req.knowledgePoint}」· 共 ${poolSize} 题，最多抽 ${ROUND_SIZE} 道`)
+      } catch (e) {
+        if (!cancelled) setStartError(e instanceof Error ? e.message : '开始失败')
+      } finally {
+        if (!cancelled) setStarting(false)
+      }
+    }
+    void run()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // 来自冒险地图关卡：读取 sessionStorage 中的关卡请求，按该关卡的题开一轮（不修改成绩数据）
   useEffect(() => {
     let cancelled = false

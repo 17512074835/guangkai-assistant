@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeft, Triangle, RefreshCw } from 'lucide-react'
 import { db, ROUND_SIZE } from '../db'
+import { classifyByCourse } from '../lib/courseTopics'
 
 /**
  * 薄弱知识点分析：按课程聚合答题历史与错题，推测知识点，生成薄弱知识点列表。
@@ -72,7 +73,7 @@ export function WeakAnalysisPage({
     for (const [qid, s] of perQ) {
       const q = qm.get(qid)
       if (!q) continue
-      const kp = inferKnowledgePoint(q)
+      const kp = classifyByCourse(q, course?.name) ?? inferKnowledgePoint(q)
       const cur = byKp.get(kp) ?? { total: 0, wrong: 0, pending: 0, topStem: '', topWrong: 0 }
       cur.total += s.total
       cur.wrong += s.wrong

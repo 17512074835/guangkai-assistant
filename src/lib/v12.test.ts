@@ -157,7 +157,7 @@ describe('导航树', () => {
     expect(navKey('learn/course')).toBe('learn/course')
     expect(breadcrumbOf('me/account').map((x) => x.title).join('/')).toBe('我的/账号与安全')
     expect(QUICK_ACTIONS.length).toBeGreaterThanOrEqual(8)
-    expect(APP_VERSION).toBe('1.3.0')
+    expect(APP_VERSION).toBe('1.4.0')
   })
 })
 

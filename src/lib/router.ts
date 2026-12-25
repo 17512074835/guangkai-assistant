@@ -47,7 +47,11 @@ interface RouterState {
   index: number
   primary: Record<string, { path: string; params: Record<string, string> }>
   primaryScroll: Record<string, number>
+  /** v1.4.0：本次路由变化的方向（返回/切换一级页时不播进场动画，消除闪屏） */
+  dir: NavDir
 }
+
+export type NavDir = 'forward' | 'back' | 'replace' | 'tab'
 
 function readScroll(key: string): number {
   try { const v = sessionStorage.getItem('gk-scroll-' + key); return v ? Number(v) || 0 : 0 } catch { return 0 }
@@ -59,15 +63,15 @@ function loadPersisted(): RouterState | null {
     if (!raw) return null
     const j = JSON.parse(raw) as RouterState
     if (!j || !Array.isArray(j.entries) || j.entries.length === 0 || typeof j.index !== 'number') return null
-    return { entries: j.entries.map((e) => ({ ...e, key: e.key || newId(), scroll: readScroll(e.key || '') || e.scroll || 0 })), index: Math.min(Math.max(0, j.index), j.entries.length - 1), primary: j.primary || {}, primaryScroll: (() => { try { return JSON.parse(sessionStorage.getItem(PRIMARY_SCROLL_KEY) || '{}') as Record<string, number> } catch { return {} } })() }
+    return { entries: j.entries.map((e) => ({ ...e, key: e.key || newId(), scroll: readScroll(e.key || '') || e.scroll || 0 })), index: Math.min(Math.max(0, j.index), j.entries.length - 1), primary: j.primary || {}, primaryScroll: (() => { try { return JSON.parse(sessionStorage.getItem(PRIMARY_SCROLL_KEY) || '{}') as Record<string, number> } catch { return {} } })(), dir: 'replace' as NavDir }
   } catch { return null }
 }
 
 let state: RouterState = (() => {
-  if (typeof window === 'undefined') return { entries: [{ path: 'home', params: {}, key: newId(), scroll: 0 }], index: 0, primary: {}, primaryScroll: {} }
+  if (typeof window === 'undefined') return { entries: [{ path: 'home', params: {}, key: newId(), scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
   const fromHash = parseHash(window.location.hash)
-  if (fromHash) return { entries: [{ ...fromHash, scroll: 0 }], index: 0, primary: {}, primaryScroll: {} }
-  return loadPersisted() ?? { entries: [{ path: 'home', params: {}, key: newId(), scroll: 0 }], index: 0, primary: {}, primaryScroll: {} }
+  if (fromHash) return { entries: [{ ...fromHash, scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
+  return loadPersisted() ?? { entries: [{ path: 'home', params: {}, key: newId(), scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
 })()
 
 const listeners = new Set<() => void>()
@@ -123,7 +127,9 @@ export function startRouter(): void {
       }
       return
     }
+    const prevIdx = state.index
     state.index = idx
+    state.dir = idx < prevIdx ? 'back' : idx > prevIdx ? 'forward' : 'replace'
     emit()
     const e = state.entries[idx]
     // 恢复该条目的滚动位置（异步内容加载后补帧）
@@ -151,7 +157,7 @@ export function saveScroll(entry: Entry = currentEntry(), y: number = (typeof wi
   if (p.length === 1) { state.primaryScroll[p[0]] = y; try { sessionStorage.setItem(PRIMARY_SCROLL_KEY, JSON.stringify(state.primaryScroll)) } catch { /* ignore */ } }
 }
 
-export interface NavigateOpts { replace?: boolean }
+export interface NavigateOpts { replace?: boolean; /** 切换底部一级导航 */ tab?: boolean }
 
 export function navigate(path: string, params: Record<string, any> = {}, opts: NavigateOpts = {}): void {
   const clean: Record<string, string> = {}
@@ -173,6 +179,7 @@ export function navigate(path: string, params: Record<string, any> = {}, opts: N
     if (opts.replace) window.history.replaceState({ gkKey: entry.key }, '', h)
     else window.history.pushState({ gkKey: entry.key }, '', h)
   }
+  state.dir = opts.tab ? 'tab' : opts.replace ? 'replace' : 'forward'
   emit()
   if (typeof window !== 'undefined') {
     // 一级页面根路由：恢复该一级页面上次保存的浏览位置（若无则为 0）
@@ -218,7 +225,7 @@ export function switchPrimary(primary: string): void {
     if (cur.path !== primary) navigate(primary)
     return
   }
-  navigate(target.path, target.params)
+  navigate(target.path, target.params, { tab: true })
 }
 
 export function replace(path: string, params: Record<string, any> = {}): void {
@@ -260,11 +267,14 @@ export function useScrollRestore(): void {
   }, [entry.key]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export function useRoute(): { route: RouteState; path: string; params: Record<string, string>; navigate: typeof navigate; back: typeof back } {
+export function useRoute(): { route: RouteState; path: string; params: Record<string, string>; navigate: typeof navigate; back: typeof back; dir: NavDir } {
   const snap = useSyncExternalStore(subscribe, snapshot, snapshot)
   const e = snap.entries[snap.index] ?? snap.entries[0]
-  return { route: e, path: e.path, params: e.params, navigate, back }
+  return { route: e, path: e.path, params: e.params, navigate, back, dir: snap.dir }
 }
+
+/** v1.4.0：当前路由变化方向（App 用它决定是否播放页面进场动画） */
+export function currentDir(): NavDir { return state.dir }
 
 // ---------------- 页面 UI 状态记忆（筛选/搜索词/展开项等） ----------------
 

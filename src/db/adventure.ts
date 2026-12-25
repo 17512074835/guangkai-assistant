@@ -13,6 +13,7 @@ import {
 } from './adventure-types'
 import type { Question, AchievementRecord } from './types'
 import { inferKnowledgePoint, UNCATEGORIZED } from '../lib/knowledge'
+import { classifyByCourse, courseTopicLabels, topicSetOf } from '../lib/courseTopics'
 import { callDeepSeek, loadAiSettings } from '../lib/ai'
 
 /** 地图进度持久化记录（与 db.mapProgress 表一致） */
@@ -639,6 +640,63 @@ export async function timeoutChallenge(now: number = Date.now()): Promise<void> 
 // ================= 知识冒险地图 =================
 
 /** 计算一门课程的冒险地图（从真实答题历史/错题实时派生，不修改成绩） */
+/**
+ * v1.4.0 每门课程的关卡主题：内置课程用课程专属主题（互不相同、只在本课程题库内生效），
+ * 自建/测试等未匹配课程回退到通用知识点推断（旧行为）。
+ */
+async function buildNormalLevels(courseId: string, questions: Question[], history: { questionId: string; isCorrect: boolean; pending?: boolean }[]) {
+  const course = await db.courses.get(courseId)
+  const courseName = course?.name ?? ''
+  const topicSet = topicSetOf(courseName)
+  const everCorrect = new Set<string>()
+  const answered = new Set<string>()
+  for (const a of history) {
+    if (a.pending) continue
+    answered.add(a.questionId)
+    if (a.isCorrect) everCorrect.add(a.questionId)
+  }
+  const classify = (q: Question) => (topicSet ? (classifyByCourse(q, courseName) ?? UNCATEGORIZED) : inferKnowledgePoint(q))
+  const byKp = new Map<string, Question[]>()
+  for (const q of questions) {
+    const kp = classify(q)
+    if (!byKp.has(kp)) byKp.set(kp, [])
+    byKp.get(kp)!.push(q)
+  }
+  // 课程专属：按规则里定义的顺序排主题（综合与拓展放最后）；通用：按名字排序（旧行为）
+  const uncategorizedQs = topicSet ? [] : (byKp.get(UNCATEGORIZED) ?? [])
+  let kps: string[]
+  if (topicSet) {
+    const order = courseTopicLabels(courseName)
+    const known = Array.from(byKp.keys()).filter((k) => k !== topicSet.fallback)
+    known.sort((a, b) => {
+      const ia = order.indexOf(a), ib = order.indexOf(b)
+      return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib)
+    })
+    kps = [...known, ...(byKp.has(topicSet.fallback) ? [topicSet.fallback] : [])]
+  } else {
+    kps = Array.from(byKp.keys()).filter((k) => k !== UNCATEGORIZED).sort()
+  }
+  const levels: MapLevelState[] = []
+  let prevCompleted = true
+  kps.forEach((kp, idx) => {
+    const qs = byKp.get(kp) ?? []
+    const ids = qs.map((q) => q.id)
+    const correctIds = ids.filter((id) => everCorrect.has(id))
+    const answeredIds = ids.filter((id) => answered.has(id))
+    const required = Math.max(1, Math.ceil(ids.length * 0.6))
+    const completed = correctIds.length >= required
+    const unlocked = idx === 0 ? true : prevCompleted
+    levels.push({
+      key: `kp:${kp}`, kind: 'normal', title: kp, knowledgePoint: kp, questionIds: ids, correctIds, answeredIds,
+      total: ids.length, correct: correctIds.length, answered: answeredIds.length,
+      progress: ids.length ? correctIds.length / ids.length : 0, requiredCorrect: required, unlocked, completed,
+      unlockHint: idx === 0 ? '第一关，直接挑战' : `完成上一关「${kps[idx - 1]}」后解锁`,
+    })
+    prevCompleted = completed
+  })
+  return { levels, uncategorizedQs, everCorrect, answered }
+}
+
 export async function getCourseMap(courseId: string): Promise<CourseMapState> {
   const [questions, history, wrongs] = await Promise.all([
     db.questions.where('courseId').equals(courseId).toArray(),
@@ -653,38 +711,13 @@ export async function getCourseMap(courseId: string): Promise<CourseMapState> {
     answered.add(a.questionId)
     if (a.isCorrect) everCorrect.add(a.questionId)
   }
-  const byKp = new Map<string, Question[]>()
-  for (const q of questions) {
-    const kp = inferKnowledgePoint(q)
-    if (!byKp.has(kp)) byKp.set(kp, [])
-    byKp.get(kp)!.push(q)
-  }
-  const uncategorizedQs = byKp.get(UNCATEGORIZED) ?? []
-  const kps = Array.from(byKp.keys()).filter((k) => k !== UNCATEGORIZED).sort()
+  const built = await buildNormalLevels(courseId, questions, history)
+  const levels = built.levels
+  const uncategorizedQs = built.uncategorizedQs
 
   // 记录关卡完成状态到 mapProgress（只写进度，不改答题数据）
   const existing = await db.mapProgress.where('courseId').equals(courseId).toArray()
   const existingMap = new Map(existing.map((p) => [p.levelKey, p]))
-
-  const levels: MapLevelState[] = []
-  let prevCompleted = true
-  kps.forEach((kp, idx) => {
-    const qs = byKp.get(kp)!
-    const ids = qs.map((q) => q.id)
-    const correctIds = ids.filter((id) => everCorrect.has(id))
-    const answeredIds = ids.filter((id) => answered.has(id))
-    const required = Math.max(1, Math.ceil(ids.length * 0.6))
-    const completed = correctIds.length >= required
-    const unlocked = idx === 0 ? true : prevCompleted
-    const key = `kp:${kp}`
-    levels.push({
-      key, kind: 'normal', title: kp, knowledgePoint: kp, questionIds: ids, correctIds, answeredIds,
-      total: ids.length, correct: correctIds.length, answered: answeredIds.length,
-      progress: ids.length ? correctIds.length / ids.length : 0, requiredCorrect: required, unlocked, completed,
-      unlockHint: idx === 0 ? '第一关，直接挑战' : `完成上一关「${kps[idx - 1]}」后解锁`,
-    })
-    prevCompleted = completed
-  })
 
   // 困难关卡：本课程错题（未掌握优先）作为特殊挑战
   const wrongIds = wrongs.map((w) => w.questionId).filter((id) => questions.some((q) => q.id === id))
@@ -776,19 +809,9 @@ async function computeFullLevels(courseId: string): Promise<MapLevelState[]> {
   ])
   const everCorrect = new Set<string>(); const answered = new Set<string>()
   for (const a of history) { if (a.pending) continue; answered.add(a.questionId); if (a.isCorrect) everCorrect.add(a.questionId) }
-  const byKp = new Map<string, Question[]>()
-  for (const q of questions) { const kp = inferKnowledgePoint(q); if (!byKp.has(kp)) byKp.set(kp, []); byKp.get(kp)!.push(q) }
-  const kps = Array.from(byKp.keys()).filter((k) => k !== UNCATEGORIZED).sort()
-  const levels: MapLevelState[] = []
-  let prevCompleted = true
-  kps.forEach((kp, idx) => {
-    const ids = byKp.get(kp)!.map((q) => q.id)
-    const correctIds = ids.filter((id) => everCorrect.has(id))
-    const required = Math.max(1, Math.ceil(ids.length * 0.6))
-    const completed = correctIds.length >= required
-    levels.push({ key: `kp:${kp}`, kind: 'normal', title: kp, knowledgePoint: kp, questionIds: ids, correctIds, answeredIds: ids.filter((id) => answered.has(id)), total: ids.length, correct: correctIds.length, answered: ids.filter((id) => answered.has(id)).length, progress: ids.length ? correctIds.length / ids.length : 0, requiredCorrect: required, unlocked: idx === 0 || prevCompleted, completed, unlockHint: idx === 0 ? '第一关' : '完成上一关后解锁' })
-    prevCompleted = completed
-  })
+  const built = await buildNormalLevels(courseId, questions, history)
+  const levels = built.levels
+  void everCorrect; void answered
   const wrongIds = wrongs.map((w) => w.questionId).filter((id) => questions.some((q) => q.id === id))
   levels.push({ key: 'wrong', kind: 'wrong', title: '错题挑战', knowledgePoint: '错题', questionIds: wrongIds, correctIds: wrongIds.filter((id) => everCorrect.has(id)), answeredIds: wrongIds.filter((id) => answered.has(id)), total: wrongIds.length, correct: wrongIds.filter((id) => everCorrect.has(id)).length, answered: wrongIds.filter((id) => answered.has(id)).length, progress: 0, requiredCorrect: Math.max(1, Math.ceil(wrongIds.length * 0.6)), unlocked: wrongIds.length > 0, completed: false, unlockHint: '' })
   const hardest = [...levels].filter((l) => l.kind === 'normal').sort((a, b) => (a.correct / Math.max(1, a.total)) - (b.correct / Math.max(1, b.total)))[0]

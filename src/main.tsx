@@ -10,6 +10,7 @@ import './v12.css'
 import './v122.css'
 import './v123.css'
 import './v130-ios.css'
+import './v140.css'
 import { initNativeApp, isNativeApp } from './lib/nativeApp'
 
 // PWA：注册 Service Worker（离线缓存由 Workbox 预缓存生成）；Capacitor 原生壳内资源已内置，跳过 SW

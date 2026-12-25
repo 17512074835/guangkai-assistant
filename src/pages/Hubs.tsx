@@ -124,7 +124,7 @@ export function AdventureHub() {
       <div className="hub-section">
         <div className="hub-section-title"><Gift size={16} /> 每日宝箱</div>
         <div className="hub-list">
-          <HubItem icon={<Gift size={17} />} title={chest?.claimed ? '今日已开箱' : chest?.available ? '宝箱可以开了！' : '每日任务奖励'} desc={chest?.claimed ? `明天再来 · 今日奖励：${chest.record?.reward.name ?? ''}` : `今日有效答题 ${chest?.progressAnswers ?? 0}/${chest?.requiredAnswers ?? 10}${chest?.reasons?.length ? ' · ' + chest.reasons.join('，') : ''}`} onClick={() => navigate('adventure')} badge={chest?.available ? '可开' : undefined} />
+          <HubItem icon={<Gift size={17} />} title={chest?.claimed ? '今日已开箱' : chest?.available ? '宝箱可以开了！' : '每日任务奖励'} desc={chest?.claimed ? `明天再来 · 今日奖励：${chest.record?.reward.name ?? ''}` : `今日有效答题 ${chest?.progressAnswers ?? 0}/${chest?.requiredAnswers ?? 10}${chest?.reasons?.length ? ' · ' + chest.reasons.join('，') : ''}`} onClick={() => navigate('adventure/chest')} badge={chest?.available ? '可开' : undefined} />
         </div>
       </div>
       <div className="hub-section">

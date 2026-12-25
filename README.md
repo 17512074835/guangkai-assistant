@@ -1,6 +1,18 @@
-# 广开智能答题助手  v1.3.0
+# 广开智能答题助手  v1.4.0
 
 广东开放大学学习者的刷题 PWA：课程管理、独立题库、PDF 导入、随机刷题、错题本、模拟考试、答案核查、每日打卡与奖励、学习冒险乐园（宠物 / 宝箱 / 挑战赛 / 冒险地图 / AI 学习伙伴 / 年度报告）与备份恢复。
+
+## v1.4.0 体验修复与个性化（2026-12-26）
+
+- 返回不闪屏：路由记录导航方向（前进 / 返回 / 切一级页 / 替换），返回与切换一级页不重播进场动画（`src/v140.css` 的 `.page-route.dir-back/.dir-tab/.dir-replace .page { animation: none }`）
+- 每日宝箱独立页（`src/pages/ChestPage.tsx`，路由 `adventure/chest`）：首页宝箱卡片与冒险 Hub 的宝箱入口直达；未解锁时显示「今日有效答题 x/10 · 今日还未签到」并给出「去签到」「去刷题」按钮；开箱弹层与奖励写入复用 `openChest`
+- 首页入口直达：开始刷题直接用记住的课程或第一门有题的课程自动开一轮（`learn/practice?courseId=…&auto=1` → `AnswerPage autoStart`）；消息按钮直达消息中心；题目搜索直达 `learn/search`；常用功能按 id 直达
+- 误点放大修复：`index.html` viewport 加 `maximum-scale=1.0, user-scalable=no`；CSS `touch-action: manipulation`；`input/select/textarea { font-size: max(16px, 1em) }` 避免 iOS 聚焦自动放大
+- 冒险地图按课程独立（`src/lib/courseTopics.ts`）：10 门内置课程各自一套主题关卡（如经济法基础→经济法概述与主体 / 公司与市场主体法 / 个人独资与合伙 / 合同法 / 竞争与消费者权益法 / 劳动与社会保障法 / 争议解决与仲裁 / 财税金融与会计法），只在本课程题库内分类，不再混入「市场营销 / 经济学基础」通用桶；自建/测试课程回退通用 `inferKnowledgePoint` 规则；薄弱知识点分析与知识点专项刷题共用课程专属分类
+- 更新日志收拢为一条入口：关于页只显示一条「更新日志」（`src/lib/changelog.ts` 数据），点进去是 `me/changelog` 页按版本逐条列
+- 五个一级页面（首页 / 学习 / 冒险 / 成长 / 我的）各自可选背景：默认 / 内置素材 / 渐变 / 纯色 / 上传图片，支持「全部页面统一」和逐页覆盖（单页优先，未单独设置回退统一背景）；存在 `profile.pageBackgrounds`，随备份 v7 与云同步保存；设置页「页面背景」入口跳到「头像与背景」页的页面背景区块；App 进程内切换一级页自动切换背景（`applyPageBackground`）
+- 云同步：合并引擎（`src/lib/sync.ts`）与 `cloud.ts` 保持现状；未配置 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` 时仍为本地账号模式，SyncPage 明确显示未配置与配置方法；配置后登录云端账号即可使用
+- 版本号 1.4.0（`src/version.ts`、`package.json`、`README`、关于页、iOS 工程 MARKETING_VERSION 1.4.0 / CURRENT_PROJECT_VERSION 140）；新增 `src/lib/v140.test.ts`（21 条）、`src/db/v140.test.ts`（9 条）、`testdata/_v140_e2e.py`（21 项）；题库 10 门 3164 题、题目 ID 与答案、学习记录未变
 
 ## 在线使用（GitHub Pages 固定地址）
 

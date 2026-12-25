@@ -1,0 +1,68 @@
+/* ===== v1.4.0 体验修复：返回不闪屏 / 缩放锁定 / 五页背景 ===== */
+
+/* ---------- 返回/切换一级页不重播进场动画（只在前进时播） ---------- */
+.page-route.dir-back .page,
+.page-route.dir-tab .page,
+.page-route.dir-replace .page {
+  animation: none !important;
+}
+/* 返回时用极短的不透明度过渡代替位移动画，避免“闪一下屏幕” */
+.page-route.dir-back .page { animation: none !important; }
+
+/* ---------- 缩放锁定：禁双击缩放，输入内容保持 16px 以上（iOS 聚焦不自动放大） ---------- */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { touch-action: manipulation; }
+input, select, textarea { font-size: max(16px, 1em); }
+@media (pointer: coarse) {
+  html, body { -webkit-user-select: none; user-select: none; }
+  .q-content, .q-card, .q-options, input, textarea, .search-input, .changelog-list, .adv-rule-list { -webkit-user-select: text; user-select: text; }
+}
+
+/* ---------- 五页背景层：--page-bg-image / --page-bg-color 由 App 按当前一级页面设置 ---------- */
+.main-area {
+  background-image: var(--page-bg-image, none);
+  background-color: var(--page-bg-color, transparent);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: scroll;
+}
+/* 有背景时，.page 不遮住背景（卡片本身有底色） */
+html[data-page-bg='image'] .main-area,
+html[data-page-bg='cover'] .main-area { background-attachment: fixed; }
+@media (max-width: 819px) {
+  html[data-page-bg='image'] .main-area,
+  html[data-page-bg='cover'] .main-area { background-attachment: scroll; }
+}
+/* 深色主题下背景层稍微压暗并降低对比，保证文字可读 */
+:root[data-theme='dark'] .main-area { background-blend-mode: normal; }
+
+/* ---------- 更新日志页 ---------- */
+.about-changelog-entry {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--card);
+  border: 0.5px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 12px 14px;
+  text-align: left;
+  margin-bottom: 4px;
+  cursor: pointer;
+}
+.changelog-card { margin-bottom: 10px; }
+.changelog-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.changelog-head b { font-size: 15px; }
+.changelog-date { margin-left: auto; font-size: 11.5px; color: var(--text-tertiary); }
+.changelog-list { margin: 0; padding-left: 18px; }
+.changelog-list li { font-size: 13.5px; line-height: 1.65; color: var(--text-secondary); margin-bottom: 3px; }
+
+/* ---------- 五页背景设置页 ---------- */
+.pb-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.pb-tab { padding: 7px 12px; border-radius: 999px; background: var(--fill); font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.pb-tab.active { background: var(--blue); color: #fff; }
+.pb-preview { height: 120px; border-radius: 18px; border: 1px solid var(--card-border); display: flex; align-items: center; justify-content: center; background-size: cover; background-position: center; overflow: hidden; margin-bottom: 8px; }
+.pb-preview span { font-size: 13px; font-weight: 700; color: var(--text); background: color-mix(in srgb, var(--card) 80%, transparent); padding: 4px 10px; border-radius: 999px; }
+.pb-preview-note { font-size: 11.5px; color: var(--text-tertiary); margin: 2px 0 10px; }

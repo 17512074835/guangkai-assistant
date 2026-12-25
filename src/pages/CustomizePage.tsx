@@ -6,6 +6,7 @@ import { getProfile, saveProfile } from '../db/appdata'
 import type { UserProfile, ProfileBackground } from '../db/appdata'
 import { cropToSquare, compressBackground, backgroundCss, BACKGROUND_PRESETS, AVATAR_IMAGE_MAX, BACKGROUND_IMAGE_MAX } from '../lib/customize'
 import { db } from '../db'
+import { PAGE_KEYS, PAGE_LABELS, resolvePageBackground, pageBackgroundStyle, describeBg, type PageBackgrounds, type PageKey } from '../lib/pageBackgrounds'
 
 const AVATARS = ['🎓', '🐣', '🐉', '🐦', '📚', '🧠', '🌟', '🐱', '🐰', '🦊', '🌙', '🍀']
 const GRADIENTS = [
@@ -29,6 +30,12 @@ export function CustomizePage({ notify }: { notify: (m: string) => void }) {
   const [bgTab, setBgTab] = useState<'builtin' | 'gradient' | 'solid' | 'image'>('builtin')
   const [bg, setBg] = useState<ProfileBackground>({ type: 'default', value: '' })
   const [bgImage, setBgImage] = useState<string | null>(null)
+  // v1.4.0 五个一级页面背景（'all' = 全部统一；否则某一页）
+  const [pageBg, setPageBg] = useState<PageBackgrounds>({})
+  const [pbTarget, setPbTarget] = useState<'all' | PageKey>('all')
+  const [pbTab, setPbTab] = useState<'builtin' | 'gradient' | 'solid' | 'image'>('builtin')
+  const [pbImage, setPbImage] = useState<string | null>(null)
+  const pbInput = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [savedMsg, setSavedMsg] = useState(false)
@@ -41,6 +48,7 @@ export function CustomizePage({ notify }: { notify: (m: string) => void }) {
       setProfile(p); setAvatarPreview(p.avatarImage ?? null)
       setBg(p.centerBackground ?? { type: 'default', value: '' })
       if (p.centerBackground?.type === 'image') setBgImage(p.centerBackground.value)
+      setPageBg(p.pageBackgrounds ?? {})
     })()
   }, [])
 
@@ -74,6 +82,28 @@ export function CustomizePage({ notify }: { notify: (m: string) => void }) {
     } catch (e) { setError(e instanceof Error ? e.message : '图片读取失败') }
   }
 
+  // ---------- v1.4.0 五页背景 ----------
+  const pbCurrent: ProfileBackground = (pbTarget === 'all' ? pageBg.all : pageBg.pages?.[pbTarget]) ?? { type: 'default', value: '' }
+  const setPb = (bgNext: ProfileBackground) => {
+    if (pbTarget === 'all') setPageBg((cur) => ({ ...cur, all: bgNext }))
+    else setPageBg((cur) => ({ ...cur, pages: { ...(cur.pages ?? {}), [pbTarget]: bgNext } }))
+  }
+  const pickPbFile = async (file: File | null) => {
+    if (!file) return
+    setError('')
+    if (file.size > BACKGROUND_IMAGE_MAX) { setError('背景图片太大（上限约 3MB），请换一张小一点的'); return }
+    try {
+      const url = await compressBackground(file, 1280)
+      setPbImage(url); setPb({ type: 'image', value: url }); setPbTab('image')
+    } catch (e) { setError(e instanceof Error ? e.message : '图片读取失败') }
+  }
+  const clearPageBg = () => {
+    if (pbTarget === 'all') setPageBg((cur) => ({ ...cur, all: { type: 'default', value: '' } }))
+    else setPageBg((cur) => { const pages = { ...(cur.pages ?? {}) }; delete pages[pbTarget]; return { ...cur, pages } })
+    setPbImage(null)
+  }
+  const pbPreviewBg = (pbTarget === 'all' ? pageBg.all : resolvePageBackground(pageBg, pbTarget)) ?? null
+
   const save = async () => {
     if (!profile || busy) return
     setBusy(true); setError('')
@@ -81,6 +111,7 @@ export function CustomizePage({ notify }: { notify: (m: string) => void }) {
       const patch: Partial<UserProfile> = {
         avatarImage: avatarPreview ?? undefined,
         centerBackground: bg.type === 'default' ? undefined : bg,
+        pageBackgrounds: pageBg,
       }
       const p = await saveProfile(patch)
       setProfile(p); setSavedMsg(true); notify('头像与背景已保存')
@@ -90,7 +121,7 @@ export function CustomizePage({ notify }: { notify: (m: string) => void }) {
 
   const resetAvatar = () => { setAvatarPreview(null); setPendingFile(null); setAvatarZoom(1); setAvatarOffX(0); setAvatarOffY(0) }
   const resetAll = async () => {
-    try { await saveProfile({ avatarImage: undefined, centerBackground: undefined }) ; setAvatarPreview(null); setBg({ type: 'default', value: '' }); setBgImage(null); setPendingFile(null); setSavedMsg(true); notify('已恢复默认头像与背景') }
+    try { await saveProfile({ avatarImage: undefined, centerBackground: undefined, pageBackgrounds: undefined }) ; setAvatarPreview(null); setBg({ type: 'default', value: '' }); setBgImage(null); setPendingFile(null); setPageBg({}); setPbImage(null); setSavedMsg(true); notify('已恢复默认头像与背景') }
     catch (e) { setError(e instanceof Error ? e.message : '恢复失败') }
   }
 
@@ -103,10 +134,69 @@ export function CustomizePage({ notify }: { notify: (m: string) => void }) {
     <div className="page">
       <div className="sub-top">
         <button className="back-btn" onClick={() => back()} aria-label="返回"><ArrowLeft size={17} /> 返回</button>
-        <div className="grow"><h1>头像与背景</h1><p className="subtitle">只影响个人中心显示；不影响答题、数据与宠物成长</p></div>
+        <div className="grow"><h1>头像与背景</h1><p className="subtitle">页面背景作用于首页/学习/冒险/成长/我的五个一级页面；个人中心背景只影响「我的」顶部；不影响答题、数据与宠物成长</p></div>
       </div>
       {error && <div className="form-error" role="alert">{error}</div>}
       {savedMsg && <div className="ok-box" role="status"><Check size={14} /> 已保存</div>}
+
+
+      {/* ===== v1.4.0 五个一级页面背景 ===== */}
+      <div className="section-title"><span>页面背景（五个一级页面）</span><span className="set-tag">NEW</span></div>
+      <div className="card">
+        <div className="permission-hint" style={{ marginBottom: 6 }}>先选要设置哪个页面（「全部页面」= 五页统一一张），再选背景；点下方「保存」后生效。</div>
+        <div className="pb-tabs">
+          <button className={`pb-tab ${pbTarget === 'all' ? 'active' : ''}`} onClick={() => { setPbTarget('all'); setPbImage(pageBg.all?.type === 'image' ? pageBg.all.value : null) }}>全部页面</button>
+          {PAGE_KEYS.map((k) => (
+            <button key={k} className={`pb-tab ${pbTarget === k ? 'active' : ''}`} onClick={() => { setPbTarget(k); setPbImage(pageBg.pages?.[k]?.type === 'image' ? pageBg.pages[k]!.value : null) }}>{PAGE_LABELS[k]}</button>
+          ))}
+        </div>
+        <div className="pb-preview" style={pageBackgroundStyle(pbPreviewBg) ?? undefined}>
+          <span>{pbTarget === 'all' ? '全部页面' : PAGE_LABELS[pbTarget]} · {describeBg(pbTarget === 'all' ? pageBg.all : resolvePageBackground(pageBg, pbTarget))}</span>
+        </div>
+        <div className="pb-preview-note">当前：{pbTarget === 'all' ? '全部页面统一' : `「${PAGE_LABELS[pbTarget]}」单独设置`}{pbTarget !== 'all' && pageBg.all && pageBg.all.type !== 'default' ? `（未单独设置时沿用全部页面背景）` : ''}</div>
+        <div className="set-seg">
+          <button className={pbTab === 'builtin' ? 'active' : ''} onClick={() => setPbTab('builtin')}>内置素材</button>
+          <button className={pbTab === 'gradient' ? 'active' : ''} onClick={() => setPbTab('gradient')}>渐变</button>
+          <button className={pbTab === 'solid' ? 'active' : ''} onClick={() => setPbTab('solid')}>纯色</button>
+          <button className={pbTab === 'image' ? 'active' : ''} onClick={() => setPbTab('image')}>上传图片</button>
+        </div>
+        {pbTab === 'builtin' && (
+          <div className="cust-swatches">
+            {BACKGROUND_PRESETS.map((p) => (
+              <button key={p.id} className={`cust-swatch ${pbCurrent.type === 'builtin' && pbCurrent.value === p.id ? 'active' : ''}`} style={{ background: p.css }} title={p.name} onClick={() => setPb({ type: 'builtin', value: p.id })}><span>{p.name}</span></button>
+            ))}
+          </div>
+        )}
+        {pbTab === 'gradient' && (
+          <div className="cust-swatches">
+            {GRADIENTS.map((g, i) => (
+              <button key={i} className={`cust-swatch ${pbCurrent.type === 'gradient' && pbCurrent.value === g ? 'active' : ''}`} style={{ background: g }} onClick={() => setPb({ type: 'gradient', value: g })}><span>渐变 {i + 1}</span></button>
+            ))}
+          </div>
+        )}
+        {pbTab === 'solid' && (
+          <div className="cust-swatches">
+            {SOLIDS.map((c) => (
+              <button key={c} className={`cust-swatch ${pbCurrent.type === 'solid' && pbCurrent.value === c ? 'active' : ''}`} style={{ background: c }} onClick={() => setPb({ type: 'solid', value: c })}><span>{c}</span></button>
+            ))}
+            <label className="cust-color-pick">自定义颜色<input type="color" value={pbCurrent.type === 'solid' ? pbCurrent.value : '#eef2ff'} onChange={(e) => setPb({ type: 'solid', value: e.target.value })} /></label>
+          </div>
+        )}
+        {pbTab === 'image' && (
+          <div style={{ marginTop: 8 }}>
+            {pbImage ? <div className="cust-bg-thumb" style={{ backgroundImage: `url(${pbImage})` }} /> : <p className="permission-hint">还没有上传图片</p>}
+            <button className="btn btn-secondary btn-sm" onClick={() => pbInput.current?.click()}><ImagePlus size={14} /> {pbImage ? '重新选择图片' : '选择图片'}</button>
+            {pbTarget === 'all' ? (
+              pbImage && <button className="link-btn" style={{ marginLeft: 10 }} onClick={() => { setPbImage(null); setPb({ type: 'default', value: '' }) }}><Trash2 size={13} /> 移除背景图</button>
+            ) : null}
+          </div>
+        )}
+        <div className="sheet-actions" style={{ marginTop: 10 }}>
+          <button className="btn btn-secondary btn-sm" onClick={clearPageBg}><RotateCcw size={14} /> 清除{pbTarget === 'all' ? '全部页面背景' : `「${PAGE_LABELS[pbTarget]}」背景`}</button>
+        </div>
+        <p className="permission-hint" style={{ marginTop: 8 }}>背景图片压缩后存在本机 profile.pageBackgrounds 里，随备份导出 / 恢复；换页时自动切换。未单独设置的页面沿用「全部页面」背景。</p>
+      </div>
+      <input ref={pbInput} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { void pickPbFile(e.target.files?.[0] ?? null); e.target.value = '' }} />
 
       {/* ===== 头像 ===== */}
       <div className="section-title"><span>自定义头像</span></div>
@@ -199,7 +289,7 @@ export function CustomizePage({ notify }: { notify: (m: string) => void }) {
         <button className="btn btn-secondary" onClick={() => { void resetAll() }}><RotateCcw size={15} /> 恢复默认</button>
         <button className="btn btn-primary" disabled={busy} onClick={save}><Check size={15} /> {busy ? '保存中…' : '保存'}</button>
       </div>
-      <p className="permission-hint" style={{ marginTop: 10 }}>头像与背景以 dataURL 形式保存在本机 appMeta（profile）里，随 v7 备份一起导出/恢复；刷新后保留。当前版本：v1.2.2</p>
+      <p className="permission-hint" style={{ marginTop: 10 }}>头像与背景以 dataURL 形式保存在本机 appMeta（profile）里，随 v7 备份一起导出/恢复；刷新后保留。当前版本：v1.4.0</p>
       <p className="permission-hint" style={{ marginTop: 6 }}>本机已存：{profile.avatarImage ? '自定义头像 ✓' : '表情头像'} · {profile.centerBackground && profile.centerBackground.type !== 'default' ? `自定义背景（${({ builtin: '内置素材', image: '图片', gradient: '渐变', solid: '纯色' } as Record<string, string>)[profile.centerBackground.type]}）` : '默认背景'}</p>
       {db && null}
     </div>

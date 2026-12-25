@@ -10,9 +10,12 @@ import { loadPrefs, playTone } from '../lib/prefs'
 import { FeedbackSheet } from '../components/FeedbackSheet'
 import { QUALITY_LABELS } from '../db/quality-types'
 import { inferKnowledgePoint } from './WeakAnalysisPage'
+import { classifyByCourse } from '../lib/courseTopics'
 
 interface Props {
   initialCourseId?: string | null
+  /** v1.4.0：首页「开始刷题」直达——带入课程并自动开一轮（不再停在选课页） */
+  autoStart?: boolean
   onCourseChange?: (id: string | null) => void
   /** 来自薄弱知识点分析的专项刷题请求 */
   kpRequest?: { courseId: string; knowledgePoint: string; seq: number } | null
@@ -27,7 +30,7 @@ function fmtTime(ms: number): string {
   return `${m}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest = null, onKpHandled, onStartExam }: Props) {
+export function AnswerPage({ initialCourseId = null, autoStart = false, onCourseChange, kpRequest = null, onKpHandled, onStartExam }: Props) {
   const [courseId, setCourseId] = useState<string | null>(initialCourseId ?? (() => { try { return sessionStorage.getItem('gk-last-course') } catch { return null } })())
   const [round, setRound] = useState<Round | null>(null)
   const [idx, setIdx] = useState(0)
@@ -59,6 +62,20 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
 
   const course = (courses ?? []).find((c) => c.id === courseId) ?? null
 
+  // v1.4.0 首页「开始刷题」直达：路由带 auto=1 且课程有题时自动开一轮（只触发一次；专项/关卡/单题请求优先）
+  const autoRef = useRef(false)
+  useEffect(() => {
+    if (!autoStart || autoRef.current) return
+    if (!initialCourseId) return
+    if (['gk-kp-request', 'gk-adv-level', 'gk-single-question'].some((k) => sessionStorage.getItem(k))) return
+    if ((allQuestions ?? []).length === 0) return
+    const has = (allQuestions ?? []).some((q) => q.courseId === initialCourseId)
+    if (!has) { setStartError('这门课还没有题目，请先到课程详情里添加或导入题目。'); return }
+    autoRef.current = true
+    void begin('normal')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, initialCourseId, allQuestions])
+
   const begin = async (m: 'normal' | 'wrong' = 'normal') => {
     if (!courseId || starting) return
     setStartError('')
@@ -88,7 +105,7 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
       setStartError('')
       setStarting(true)
       try {
-        const { round: r, poolSize } = await startKnowledgePointRound(kpRequest.courseId, kpRequest.knowledgePoint, inferKnowledgePoint)
+        const { round: r, poolSize } = await startKnowledgePointRound(kpRequest.courseId, kpRequest.knowledgePoint, (q) => classifyByCourse(q, course?.name) ?? inferKnowledgePoint(q))
         if (r.questionIds.length === 0) {
           setStartError(`「${kpRequest.knowledgePoint}」下暂时没有题目。`)
           return
@@ -125,7 +142,8 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
       setStartError('')
       setStarting(true)
       try {
-        const { round: r, poolSize } = await startKnowledgePointRound(req.courseId, req.knowledgePoint, inferKnowledgePoint)
+        const cname = (await db.courses.get(req.courseId))?.name
+        const { round: r, poolSize } = await startKnowledgePointRound(req.courseId, req.knowledgePoint, (q) => classifyByCourse(q, cname) ?? inferKnowledgePoint(q))
         if (cancelled) return
         if (r.questionIds.length === 0) { setStartError(`「${req.knowledgePoint}」下暂时没有题目。`); return }
         setCourseId(req.courseId)

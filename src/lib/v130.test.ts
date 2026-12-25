@@ -32,7 +32,7 @@ describe('v1.3.0 Capacitor 配置', () => {
   })
   it('package.json 版本 1.3.0，含 @capacitor/ios 与核心插件', () => {
     const pj = JSON.parse(pkgRaw)
-    expect(pj.version).toBe('1.3.0')
+    expect(pj.version).toBe('1.4.0')
     for (const d of ['@capacitor/core', '@capacitor/ios', '@capacitor/app', '@capacitor/status-bar', '@capacitor/splash-screen', '@capacitor/filesystem', '@capacitor/share']) {
       expect(pj.dependencies[d]).toBeTruthy()
     }

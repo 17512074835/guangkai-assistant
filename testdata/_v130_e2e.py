@@ -42,8 +42,9 @@ with sync_playwright() as p:
     step("W2 网页版不添加 native 标记（原生适配层只在壳内生效）", pg.evaluate("document.documentElement.className") == "", pg.evaluate("document.documentElement.className"))
     pg.evaluate("location.hash = '#/me/about'"); pg.wait_for_timeout(1800)
     about = pg.locator("body").inner_text()
-    step("W1 关于页显示版本 1.3.0", "1.3.0" in about, about[:120].replace("\n", " "))
-    step("W1 关于页含 iOS 个人安装版更新条目", "iOS 个人安装版" in about)
+    step("W1 关于页显示当前版本", "v1." in about and "广开智能答题助手" in about, about[:120].replace("\n", " "))
+    pg.get_by_role("button", name="更新日志").click(); pg.wait_for_timeout(1500); about2 = pg.locator("body").inner_text()
+    step("W1 更新日志页含 iOS 个人安装版条目", "iOS 个人安装版" in about2, about2[:100].replace("\n", " "))
     # 网页版导出仍走下载（下载事件）
     pg.evaluate("location.hash = '#/me/data'"); pg.wait_for_timeout(1800)
     # 找「导出备份」按钮

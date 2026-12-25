@@ -13,6 +13,7 @@ import { ExamPage } from './pages/ExamPage'
 import { WeakAnalysisPage } from './pages/WeakAnalysisPage'
 import { RewardsPage } from './components/Rewards'
 import { ChallengePage } from './pages/AdventurePages'
+import { ChestPage } from './pages/ChestPage'
 import { PetPage } from './pages/PetHomePage'
 import { AdventureMapPage, MedalsPage, DressPage, AiPartnerPage, YearReportPage } from './pages/AdventureMorePages'
 import { lazy, Suspense } from 'react'
@@ -25,7 +26,7 @@ const WelcomePage = lazy(() => import('./pages/WelcomePage').then((m) => ({ defa
 const GlobalSearchPage = lazy(() => import('./pages/GlobalSearchPage').then((m) => ({ default: m.GlobalSearchPage })))
 const MeCenterL = lazy(() => import('./pages/MeCenter').then((m) => ({ default: m.MeCenter })))
 const CustomizePageL = lazy(() => import('./pages/CustomizePage').then((m) => ({ default: m.CustomizePage })))
-const LazyMe = { Profile: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.ProfilePage }))), Account: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.AccountPage }))), Sync: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.SyncPage }))), Learning: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.LearningCenter }))), Favorites: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.FavoritesPage }))), Messages: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.MessagesPage }))), Recents: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.RecentsPage }))), History: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.LearningHistoryPage }))), About: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.AboutPage }))) }
+const LazyMe = { Changelog: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.ChangelogPage }))), Profile: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.ProfilePage }))), Account: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.AccountPage }))), Sync: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.SyncPage }))), Learning: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.LearningCenter }))), Favorites: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.FavoritesPage }))), Messages: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.MessagesPage }))), Recents: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.RecentsPage }))), History: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.LearningHistoryPage }))), About: lazy(() => import('./pages/MeSubPages').then((m) => ({ default: m.AboutPage }))) }
 const LazyGrow = { ReviewPlan: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.ReviewPlanPage }))), Reports: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.ReportsPage }))), WeakPicker: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.WeakPicker }))), Achievements: lazy(() => import('./pages/GrowSubPages').then((m) => ({ default: m.AchievementsPage }))) }
 const LazyHubs = { Learn: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.LearnHub }))), Adventure: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.AdventureHub }))), Grow: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.GrowHub }))), MapPicker: lazy(() => import('./pages/Hubs').then((m) => ({ default: m.AdventureMapPicker }))) }
 import { APP_VERSION } from './version'
@@ -33,6 +34,7 @@ import { loadPrefs, savePrefs, normalizePrefs, applyPrefs, resolveDark, systemDa
 import { useRoute, navigate, back, switchPrimary, startRouter, useScrollRestore, type RouteState, getUIState } from './lib/router'
 import { recordVisit, getProfile } from './db/appdata'
 import { syncNativeStatusBar } from './lib/nativeApp'
+import { resolvePageBackground, applyPageBackground, type PageKey } from './lib/pageBackgrounds'
 import { titleOf, primaryOf, PRIMARY_TABS, QUICK_ACTIONS } from './lib/nav'
 
 /** 兼容旧 go(tab, arg) 签名：映射到新路由 */
@@ -73,7 +75,7 @@ function go(t: string, arg?: any): void {
 export type Tab = string
 
 export default function App() {
-  const { route, path, params } = useRoute()
+  const { route, path, params, dir } = useRoute()
   const [toast, setToast] = useState<string | null>(null)
   const notify = (msg: string) => setToast(msg)
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs())
@@ -94,6 +96,38 @@ export default function App() {
   }, [])
   useEffect(() => { applyPrefs(prefs, sysDark); savePrefs(prefs); void syncNativeStatusBar(dark) }, [prefs, sysDark, dark])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 2600); return () => clearTimeout(t) }, [toast])
+  // v1.4.0：五个一级页面背景（首页/学习/冒险/成长/我的）
+  useEffect(() => {
+    let cancelled = false
+    const apply = async () => {
+      try {
+        const p = await getProfile()
+        if (cancelled) return
+        applyPageBackground(resolvePageBackground(p.pageBackgrounds, primaryOf(path) as PageKey))
+      } catch { /* ignore */ }
+    }
+    void apply()
+    const onSaved = () => { void apply() }
+    window.addEventListener('gk-profile-saved', onSaved)
+    return () => { cancelled = true; window.removeEventListener('gk-profile-saved', onSaved) }
+  }, [path, profileReady])
+
+  // v1.4.0：云端自动同步（仅在已配置 Supabase 且登录云端账号时；每 3 分钟最多一次，前台可见时）
+  useEffect(() => {
+    let stopped = false
+    const tick = async () => {
+      if (stopped || typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      try {
+        if ((document as any).visibilityState === 'hidden' && typeof document !== 'undefined') return
+        const { maybeAutoSync } = await import('./lib/sync')
+        const r = await maybeAutoSync()
+        if (r.ran && r.ok === false) { /* 静默失败，页面显示手动同步入口 */ }
+      } catch { /* ignore */ }
+    }
+    const t = window.setInterval(() => { void tick() }, 60 * 1000)
+    return () => { stopped = true; window.clearInterval(t) }
+  }, [])
+
   // 滚动位置记忆
   useScrollRestore()
 
@@ -196,7 +230,7 @@ export default function App() {
       </aside>
 
       <div className="main-area">
-        <div className="page-route" key={route.key} data-path={path}>
+        <div className={`page-route dir-${dir}`} key={route.key} data-path={path} data-dir={dir}>
           <Suspense fallback={<div className="page"><div className="card muted center">加载中…</div></div>}>
             <PageOutlet route={route} path={path} params={params} notify={notify} go={go} dark={dark} setDark={(v) => setPrefs((p) => normalizePrefs({ ...p, theme: v ? 'dark' : 'light' }))} prefs={prefs} />
           </Suspense>
@@ -245,7 +279,7 @@ function PageOutlet({ route, path, params, notify, go: goFn, dark, setDark, pref
     // ===== 学习 =====
     case 'learn/courses': return <CoursesPage onOpen={(id) => navigate('learn/course', { courseId: id })} notify={notify} />
     case 'learn/course': return <CourseDetailPage courseId={courseId} onBack={() => back('learn/courses')} notify={notify} onWeakAnalysis={(id) => navigate('grow/weak', { courseId: id })} />
-    case 'learn/practice': return <AnswerPage initialCourseId={courseId || null} onStartExam={(cid) => navigate('learn/exam', cid ? { courseId: cid } : {})} onCourseChange={(cid) => { if (cid) sessionStorage.setItem('gk-last-course', cid) }} />
+    case 'learn/practice': return <AnswerPage initialCourseId={courseId || null} autoStart={params.auto === '1'} key={route.key} onStartExam={(cid) => navigate('learn/exam', cid ? { courseId: cid } : {})} onCourseChange={(cid) => { if (cid) sessionStorage.setItem('gk-last-course', cid) }} />
     case 'learn/wrong': return <WrongBookPage go={goFn} />
     case 'learn/exam': return <ExamPage initialCourseId={courseId || null} />
     case 'learn/quality': return <QualityPages sub="home" go={goFn} notify={notify} />
@@ -258,6 +292,7 @@ function PageOutlet({ route, path, params, notify, go: goFn, dark, setDark, pref
     // ===== 冒险 =====
     case 'adventure/pet': return <PetPage onBack={() => back('adventure')} />
     case 'adventure/challenge': return <ChallengePage onBack={() => back('adventure')} />
+    case 'adventure/chest': return <ChestPage notify={notify} />
     case 'adventure/map': return courseId
       ? <AdventureMapPage courseId={courseId} onBack={() => back('adventure/map')} onPractice={(cid, lk) => { try { sessionStorage.setItem('gk-adv-level', JSON.stringify({ courseId: cid, levelKey: lk })) } catch { /* ignore */ } navigate('learn/practice', { courseId: cid }) }} />
       : <LazyHubs.MapPicker />
@@ -287,6 +322,7 @@ function PageOutlet({ route, path, params, notify, go: goFn, dark, setDark, pref
     case 'me/appearance': return <SettingsPage onBack={() => back('me')} notify={notify} />
     case 'me/data': return <MePage dark={dark} setDark={setDark} notify={notify} go={goFn} />
     case 'me/about': return <LazyMe.About notify={notify} />
+    case 'me/changelog': return <LazyMe.Changelog />
     case 'search': return <GlobalSearchPage />
     default: return <div className="page"><div className="card muted center">没有找到页面「{path}」<div className="sheet-actions"><button className="btn btn-primary" onClick={() => navigate('home')}>回首页</button></div></div></div>
   }

@@ -101,6 +101,28 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
     } catch (e) { notify(e instanceof Error ? e.message : '签到失败') } finally { setBusy(false) }
   }
 
+  // v1.4.0：首页入口直达——开始刷题直接用记住的课程或第一门有题的课程开一轮，不再停在选课页
+  const startPractice = () => {
+    let remembered: string | null = null
+    try { remembered = sessionStorage.getItem('gk-last-course') } catch { remembered = null }
+    const valid = (id: string | null | undefined) => !!id && (courses ?? []).some((c) => c.id === id) && (qCountByCourse.get(id!) ?? 0) > 0
+    const pick = valid(remembered) ? remembered! : (courses ?? []).find((c) => (qCountByCourse.get(c.id) ?? 0) > 0)?.id
+    if (pick) navigate('learn/practice', { courseId: pick, auto: '1' })
+    else navigate('learn/practice')
+  }
+  // 常用功能入口直达：刷题直接开轮、复习/薄弱/考试进入时带课程，避免落在选择页
+  const openQuick = (a: { id: string; path: string }) => {
+    if (a.id === 'practice') { startPractice(); return }
+    if (a.id === 'search') { navigate('search'); return }
+    if (a.path === 'grow/weak' || a.path === 'learn/exam') {
+      let remembered: string | null = null
+      try { remembered = sessionStorage.getItem('gk-last-course') } catch { remembered = null }
+      const valid = !!remembered && (courses ?? []).some((c) => c.id === remembered)
+      if (valid) { navigate(a.path, { courseId: remembered! }); return }
+    }
+    navigate(a.path)
+  }
+
   const layout = prefs.homeLayout
   const petOn = prefs.petEnabled
 
@@ -116,7 +138,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
           </span>
         </button>
         <div className="home-top-right">
-          <button className="icon-btn home-msg-btn" onClick={() => go('me')} aria-label="消息中心" title="消息中心">
+          <button className="icon-btn home-msg-btn" onClick={() => navigate('me/messages')} aria-label="消息中心" title="消息中心">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
             {unread > 0 && <span className="msg-badge">{unread > 99 ? '99+' : unread}</span>}
           </button>
@@ -140,7 +162,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
               {todayUnique >= goal ? '今天的 10 题目标完成了' : todayUnique > 0 ? `再答 ${goal - todayUnique} 题就达标` : '今天还没开始，先来 10 题？'}
             </div>
           </div>
-          <button className="home-go-btn" onClick={() => go('answer')}>
+          <button className="home-go-btn" onClick={() => startPractice()}>
             <Play size={16} fill="currentColor" /> 开始刷题
           </button>
         </div>
@@ -173,7 +195,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
 
       {/* ---------- 主操作：开始刷题 / 今日复习 / 模拟考试 / 错题本 ---------- */}
       <div className="home-main-actions">
-        <button className="home-action primary" onClick={() => go('answer')}>
+        <button className="home-action primary" onClick={() => startPractice()}>
           <span className="ha-ic"><Sparkles size={20} /></span>
           <span className="ha-text"><b>开始刷题</b><small>随机 50 题 · 即时判分</small></span>
           <ChevronRight size={18} className="ha-chev" />
@@ -191,7 +213,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
             <span className="ha-ic red"><BookX size={19} /></span>
             <span className="ha-text"><b>错题本</b><small>{wrongCount ?? 0} 题未掌握</small></span>
           </button>
-          <button className="home-action small" onClick={() => go('search')}>
+          <button className="home-action small" onClick={() => navigate('learn/search')}>
             <span className="ha-ic blue"><Search size={19} /></span>
             <span className="ha-text"><b>题目搜索</b><small>{totalQ ?? 0} 题里找题</small></span>
           </button>
@@ -206,7 +228,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
         </div>
         <div className="home-quick-grid">
           {QUICK_ACTIONS.filter((a) => quickIds.includes(a.id)).map((a) => (
-            <button key={a.id} className="home-quick-item" onClick={() => navigate(a.path)}>
+            <button key={a.id} className="home-quick-item" onClick={() => openQuick(a)}>
               <span className="home-quick-label">{a.label}</span>
               <span className="home-quick-desc">{a.desc}</span>
             </button>
@@ -271,7 +293,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
             <span className="home-tile-title">{checkedIn ? '今日已签到' : '今日签到'}</span>
             <span className="home-tile-sub">{checkedIn ? `连续 ${streak} 天` : '领 +5 积分'}</span>
           </button>
-          <button className={`home-tile ${chest?.claimed ? 'done' : chest?.available ? 'ready' : ''}`} onClick={() => go('adventure', 'home')}>
+          <button className={`home-tile ${chest?.claimed ? 'done' : chest?.available ? 'ready' : ''}`} onClick={() => navigate('adventure/chest')}>
             <span className="home-tile-ic">🎁</span>
             <span className="home-tile-title">{chest?.claimed ? '今日已开箱' : chest?.available ? '宝箱可开' : '每日宝箱'}</span>
             <span className="home-tile-sub">{chest?.claimed ? chest.record?.reward.name ?? '' : `有效答题 ${chest?.progressAnswers ?? 0}/10`}</span>
@@ -300,7 +322,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
               {!t.done && (t.id === 'checkin' ? (
                 <button className="home-task-go" onClick={checkIn} disabled={busy}>签到</button>
               ) : (
-                <button className="home-task-go" onClick={() => (t.id === 'review' ? go('wrong') : go('answer'))}>去完成</button>
+                <button className="home-task-go" onClick={() => (t.id === 'review' ? go('wrong') : startPractice())}>去完成</button>
               ))}
             </div>
           ))}
@@ -314,7 +336,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
           <button className="link-btn" onClick={() => go('stats')}>学习数据 <BarChart3 size={13} /></button>
         </div>
         {(todayHistory ?? []).length === 0 && (recentHistory ?? []).length === 0 ? (
-          <button className="home-empty" onClick={() => go('answer')}>
+          <button className="home-empty" onClick={() => startPractice()}>
             <span className="home-empty-ic"><TrendingUp size={20} /></span>
             <span><b>还没有学习记录</b><small>选一门课程开始第一轮刷题，记录会自动保存在本机</small></span>
           </button>

@@ -8,6 +8,7 @@ import {
 import { db } from '../db'
 import { back, navigate } from '../lib/router'
 import { APP_VERSION } from '../version'
+import { CHANGELOG } from '../lib/changelog'
 import { currentAccount, signOut, authMode, signIn, signUp, requestPasswordReset, changePassword, passwordStrength, listAccounts } from '../lib/auth'
 import { cloudConfigured } from '../lib/cloud'
 import {
@@ -409,23 +410,17 @@ export function AboutPage({ notify }: { notify: (m: string) => void }) {
   const runCheck = async () => { setBusy(true); setIntegrity(await checkIntegrity()); setBusy(false) }
   return (
     <div className="page">
-      <SubTop title="关于" desc="版本信息 · 更新记录 · 数据说明" />
+      <SubTop title="关于" desc="版本信息 · 更新日志 · 数据说明" />
       <div className="card about-hero">
         <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" />
         <div><div className="about-name">广开智能答题助手</div><div className="about-ver">v{APP_VERSION} · PWA / iOS 离线可用</div></div>
       </div>
-      <div className="section-title">更新记录</div>
-      <div className="list">
-        <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.3.0 iOS 个人安装版（Capacitor）</div><div className="sub">新增 iOS 原生外壳工程（Capacitor 6，Bundle ID com.guangkai.assistant，iPhone 竖屏）：状态栏样式跟随深浅主题、左缘右滑返回上一页、全屏安全区适配 iPhone 15 Pro Max、长按不弹链接预览；备份/课程/年度报告在原生端改为「原生写文件 + 系统分享面板」（存储到文件 / AirDrop），网页端保持原下载方式；iOS 构建产物内置内置题库 builtin-backup.json，首次启动即可离线使用；网页版 / GitHub Pages 与全部既有功能、题库、数据保持不变</div></div></div>
-        <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2.4 修复备份恢复与离线首开</div><div className="sub">修复设备已有课程时恢复备份会跳过错题、答题历史、练习轮次、考试记录的问题（备份恢复与云端同步共用同一套导入规则，只补缺不覆盖已有）；内置题库加入 PWA 离线预缓存，首次离线启动也能载入 10 门 3164 题，欢迎页不再显示写死的虚假题数（空库显示「—」）；修复薄弱知识点「按此知识点专项刷题」点击后停在选课页的问题</div></div></div>
-        <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2.3 界面修复与内置题库扩充</div><div className="sub">修复首页左上角显示内部称号代码而非中文名的问题：称号/头像框/背景统一经中文名解析；首页顶栏改为品牌 Logo + 广开智能答题助手；全站图标与页面标题、间距、字体统一；内置题库并入分科目题库（10 门 3164 题，新增形势与政策，补齐 599 题，修复 52 道选项损坏题）</div></div></div>
-        <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2.2 返回修复 · 头像与背景 · 卡通宠物</div><div className="sub">修复部分页面返回直接跳首页（无上一页时返回所属一级页面）；个人中心支持自定义头像（上传/裁剪/缩放）与背景（内置素材/上传图片/渐变/纯色）；宠物改为原创卡通形象（猫/狗/兔/狐/熊/龙）并支持上传图片与简单绘画；保留等级经验与全部旧数据</div></div></div>
-        <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2.1 新增内置课程「经济法基础」</div><div className="sub">内置题库新增第 9 门课：经济法基础 493 题（选择 293 / 判断 200，含 75 条解析）；老用户启动时自动补齐该课程，已有课程与学习记录不受影响</div></div></div>
-        <div className="list-row"><span className="icon-badge blue"><Info size={16} /></span><div className="grow"><div className="title">v1.2 全站升级</div><div className="sub">欢迎页与本地模式 · 个人账号（本地/云端）· 云端同步与冲突合并 · 五一级页面导航架构 · 页面状态与滚动位置记忆 · 全局搜索 · 最近访问 · 收藏快捷入口 · 消息中心 · 混合式个人中心</div></div></div>
-        <div className="list-row"><span className="icon-badge purple"><Info size={16} /></span><div className="grow"><div className="title">v1.1 题库质量升级</div><div className="sub">全量质检 · 质量状态 · 编辑留痕与恢复 · 联网搜题 + AI 审核 · 人工确认写入 · 即时纠错反馈 · 备份 v6</div></div></div>
-        <div className="list-row"><span className="icon-badge green"><Info size={16} /></span><div className="grow"><div className="title">v1.0 学习冒险乐园</div><div className="sub">宠物 · 宝箱 · 每日挑战 · 知识地图 · 勋章 · 装扮 · AI 伙伴 · 年度报告 · 新首页与设置</div></div></div>
-        <div className="list-row"><span className="icon-badge orange"><Info size={16} /></span><div className="grow"><div className="title">v0.7 每日打卡与奖励</div><div className="sub">签到 · 积分 · 等级 · 成就勋章 · 月度日历</div></div></div>
-      </div>
+      {/* v1.4.0：更新日志只有一条入口，点进去按版本逐条列 */}
+      <button className="list-row about-changelog-entry" onClick={() => navigate('me/changelog')}>
+        <span className="icon-badge blue"><Info size={16} /></span>
+        <div className="grow"><div className="title">更新日志</div><div className="sub">共 {CHANGELOG.length} 个版本 · 最新 v{APP_VERSION}「{CHANGELOG[0]?.title ?? ''}」</div></div>
+        <ChevronRight size={16} className="chevron" />
+      </button>
       <div className="section-title">数据说明</div>
       <div className="list">
         <div className="list-row"><span className="icon-badge green"><ShieldCheck size={16} /></span><div className="grow"><div className="title">数据只保存在本机 IndexedDB</div><div className="sub">课程/题库/错题/答题历史/积分/宠物/勋章/质量记录/审核记录均可导出 JSON 备份并恢复</div></div></div>
@@ -443,6 +438,27 @@ export function AboutPage({ notify }: { notify: (m: string) => void }) {
         </div>
       )}
       <p className="permission-hint center" style={{ marginTop: 14 }}>v{APP_VERSION} · 固定地址 <a href="https://17512074835.github.io/guangkai-assistant/" target="_blank" rel="noreferrer">17512074835.github.io/guangkai-assistant</a></p>
+    </div>
+  )
+}
+
+/** v1.4.0 更新日志页：按版本逐条列（当前版本在最上面） */
+export function ChangelogPage() {
+  return (
+    <div className="page">
+      <SubTop title="更新日志" desc={`共 ${CHANGELOG.length} 个版本 · 当前 v${APP_VERSION}`} />
+      {CHANGELOG.map((c) => (
+        <div key={c.version} className="card changelog-card">
+          <div className="changelog-head">
+            <b>v{c.version} · {c.title}</b>
+            {c.version === APP_VERSION && <span className="chip blue">当前版本</span>}
+            <span className="changelog-date">{c.date}</span>
+          </div>
+          <ul className="adv-rule-list changelog-list">
+            {c.items.map((it, i) => <li key={i}>{it}</li>)}
+          </ul>
+        </div>
+      ))}
     </div>
   )
 }

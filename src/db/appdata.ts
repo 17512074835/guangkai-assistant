@@ -16,6 +16,8 @@ export interface UserProfile {
   avatarImage?: string
   /** v1.2.2 个人中心背景（内置素材 / 上传图片 / 渐变 / 纯色）；默认只影响「我的」页面 */
   centerBackground?: ProfileBackground
+  /** v1.4.0 五个一级页面背景（首页/学习/冒险/成长/我的；可统一或逐页单独设置） */
+  pageBackgrounds?: import('../lib/pageBackgrounds').PageBackgrounds
   nickname: string
   bio: string
   /** 是否已完成欢迎页选择（local = 本地模式，account = 已登录） */
@@ -40,6 +42,7 @@ export async function saveProfile(patch: Partial<UserProfile>): Promise<UserProf
   const cur = await getProfile()
   const next: UserProfile = { ...cur, ...patch, updatedAt: Date.now() }
   await db.appMeta.put({ key: PROFILE_KEY, value: next })
+  try { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('gk-profile-saved', { detail: next })) } catch { /* ignore */ }
   return next
 }
 

@@ -113,5 +113,5 @@ describe('v1.2.2 个人资料自定义头像与背景', () => {
     const p2 = await getProfile(); expect(p2.avatarImage).toBeUndefined(); expect(p2.centerBackground).toBeUndefined()
   })
 
-  it('版本号（现行校验）', () => { expect(APP_VERSION).toBe('1.3.0') })
+  it('版本号（现行校验）', () => { expect(APP_VERSION).toBe('1.4.0') })
 })

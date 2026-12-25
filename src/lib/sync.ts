@@ -261,6 +261,18 @@ export async function pullCloudToLocal(): Promise<{ applied: boolean; updatedAt:
 }
 
 /** 自动/手动同步：本地与云端比较 → 合并 → 上传 */
+/** v1.4.0 自动同步节流：每 AUTO_SYNC_MIN_INTERVAL 毫秒最多一次；只在已配置云端且登录云端账号时生效 */
+export const AUTO_SYNC_MIN_INTERVAL = 3 * 60 * 1000
+let lastAutoAttempt = 0
+export async function maybeAutoSync(now: number = Date.now()): Promise<{ ran: boolean; ok?: boolean; message?: string }> {
+  const acc = currentAccount()
+  if (!acc || acc.mode !== 'cloud' || !acc.accessToken || !cloudConfigured()) return { ran: false }
+  if (now - lastAutoAttempt < AUTO_SYNC_MIN_INTERVAL) return { ran: false }
+  lastAutoAttempt = now
+  const r = await syncNow()
+  return { ran: true, ok: r.ok, message: r.message }
+}
+
 export async function syncNow(): Promise<{ ok: boolean; message: string; pulled: boolean; pushed: boolean }> {
   const acc = currentAccount()
   if (!acc || acc.mode !== 'cloud' || !acc.accessToken) return { ok: false, message: '未登录云端账号；本地数据已保存在本机，登录后可开启跨设备同步', pulled: false, pushed: false }

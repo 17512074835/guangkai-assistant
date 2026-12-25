@@ -1,6 +1,7 @@
 /** 个性化设置页（v1.0）：主题（浅色/深色/跟随系统）、字号、动画、音效、宠物互动、首页布局、阅读舒适度 */
 import { useEffect, useState } from 'react'
-import { ChevronLeft, Sun, Moon, Monitor, Type, Film, Volume2, PawPrint, LayoutGrid, BookOpen, Check } from 'lucide-react'
+import { ChevronLeft, Sun, Moon, Monitor, Type, Film, Volume2, PawPrint, LayoutGrid, BookOpen, Check, ImagePlus, ChevronRight } from 'lucide-react'
+import { navigate } from '../lib/router'
 import { DEFAULT_PREFS, loadPrefs, savePrefs, normalizePrefs, playTone, type Prefs, type ThemePref, type ThemePref as TP } from '../lib/prefs'
 import { QUICK_ACTIONS } from '../lib/nav'
 import { getQuickActions, setQuickActions } from '../db/appdata'
@@ -68,6 +69,16 @@ export function SettingsPage({ onBack, notify }: { onBack: () => void; notify: (
             </button>
           )
         })}
+      </div>
+
+      {/* v1.4.0 页面背景入口 */}
+      <div className="section-title"><span>页面背景</span><span className="set-tag">BACKGROUND</span></div>
+      <div className="set-group">
+        <button className="set-row" onClick={() => navigate('me/customize')}>
+          <span className="icon-badge purple"><ImagePlus size={18} /></span>
+          <div className="grow"><div className="title">首页 / 学习 / 冒险 / 成长 / 我的 背景</div><div className="sub">五个一级页面可各自选背景，也可统一用同一张（内置素材 / 渐变 / 纯色 / 上传图片）</div></div>
+          <ChevronRight size={18} className="chevron" />
+        </button>
       </div>
 
       {/* 阅读 */}

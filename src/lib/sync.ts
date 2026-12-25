@@ -218,15 +218,11 @@ export function mergeSnapshots(local: BackupFile, cloud: BackupFile): BackupFile
   } as BackupFile
 }
 
-/** 把一份快照写入本地（合并导入；先确保课程/题目存在，再写其余） */
+/** 把一份快照写入本地（合并导入；先确保课程/题目存在，再写其余）
+ *  v1.2.4：importBackup 已对「本地已有的课程」补齐缺失题目与学习记录（错题/答题历史/轮次/考试/核查/平台答案），
+ *  这里不再单独补题，三条同步入口（applySnapshot / pullCloudToLocal / syncNow）统一走同一套导入规则。 */
 async function applySnapshot(snapshot: BackupFile): Promise<void> {
   await importBackup(snapshot)
-  // importBackup 只导入「新课程」下的题目：对已有课程的新题，需单独补
-  const existing = new Set((await db.questions.toArray()).map((q: { id: string }) => q.id))
-  const courseIds = new Set((await db.courses.toArray()).map((c: { id: string }) => c.id))
-  for (const q of snapshot.questions ?? []) {
-    if (!existing.has(q.id) && courseIds.has(q.courseId)) { await db.questions.add(q); existing.add(q.id) }
-  }
 }
 
 /** 合并云端到本地：先导出本地备份（安全），再合并写回 */
@@ -258,11 +254,8 @@ export async function pullCloudToLocal(): Promise<{ applied: boolean; updatedAt:
   const pulled = await cloudPullSnapshot(acc.id.replace(/^cloud:/, ''), acc.accessToken)
   if (!pulled) throw new Error('云端还没有备份数据')
   const snap = pulled.snapshot as BackupFile
-  // 本地已有数据的题目按 id 合并（不覆盖本地修改过的题）
+  // v1.2.4：统一走 importBackup 合并导入（课程已存在时也会补齐缺失题目与学习记录，按 id 去重、不覆盖本地已有）
   await importBackup(snap)
-  const existingQ = new Set((await db.questions.toArray()).map((q: { id: string }) => q.id))
-  const courseIds = new Set((await db.courses.toArray()).map((c: { id: string }) => c.id))
-  for (const q of snap.questions ?? []) if (!existingQ.has(q.id) && courseIds.has(q.courseId)) await db.questions.add(q)
   await setSyncState({ lastSyncAt: Date.now(), lastResult: 'success', lastError: null, fingerprint: await localFingerprint() })
   return { applied: true, updatedAt: pulled.updatedAt }
 }

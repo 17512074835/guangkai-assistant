@@ -52,6 +52,10 @@ jobs:
 
       - name: Build iOS web assets (dist-ios)
         run: npm run build:ios
+        env:
+          # 与网页版一致：云端同步可用（未配置 Secrets 时自动回退本地账号模式）
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
       - name: Verify builtin bank in iOS web assets
         run: |

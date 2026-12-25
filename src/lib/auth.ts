@@ -2,7 +2,7 @@
  *  + 云端账号（Supabase，配置了 VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY 时启用：真实注册/登录/邮箱验证/重置密码/修改密码）
  *  统一接口：auth.signUp / signIn / signOut / recover / changePassword / status
  */
-import { cloudConfigured, cloudSignUp, cloudSignIn, cloudSignOut, cloudRecover, cloudUpdatePassword } from './cloud'
+import { cloudConfigured, cloudSignUp, cloudSignIn, cloudRefreshToken, cloudSignOut, cloudRecover, cloudUpdatePassword } from './cloud'
 
 export type AuthMode = 'local' | 'cloud'
 
@@ -13,6 +13,10 @@ export interface Account {
   mode: AuthMode
   /** 云端：access token（仅本机保存）；本地：空 */
   accessToken?: string
+  /** v1.4.1 云端：refresh token（仅本机保存，用于 access token 过期后自动续期） */
+  refreshToken?: string
+  /** v1.4.1 云端：access token 预计过期时间戳（毫秒） */
+  tokenExpiresAt?: number
   /** 云端邮箱是否已验证（本地账号视为已验证） */
   emailVerified: boolean
   /** 本地账号的密码哈希（仅本地模式） */
@@ -106,7 +110,7 @@ export async function signUp(input: { email: string; password: string; nickname?
   const nickname = (input.nickname ?? '').trim() || email.split('@')[0]
   if (cloudConfigured()) {
     const r = await cloudSignUp(email, input.password)
-    const acc: Account = { id: 'cloud:' + r.userId, email, nickname, mode: 'cloud', accessToken: r.accessToken ?? undefined, emailVerified: !r.needsEmailConfirm, createdAt: Date.now(), lastLoginAt: r.needsEmailConfirm ? 0 : Date.now() }
+    const acc: Account = { id: 'cloud:' + r.userId, email, nickname, mode: 'cloud', accessToken: r.accessToken ?? undefined, refreshToken: r.refreshToken ?? undefined, tokenExpiresAt: r.accessToken && r.expiresIn ? Date.now() + r.expiresIn * 1000 : undefined, emailVerified: !r.needsEmailConfirm, createdAt: Date.now(), lastLoginAt: r.needsEmailConfirm ? 0 : Date.now() }
     const all = loadAll().filter((a) => a.id !== acc.id)
     saveAll([acc, ...all])
     if (r.accessToken) saveCurrentId(acc.id)
@@ -129,7 +133,7 @@ export async function signIn(input: { email: string; password: string }): Promis
   if (cloudConfigured()) {
     const r = await cloudSignIn(email, input.password)
     const existing = loadAll().find((a) => a.id === 'cloud:' + r.userId)
-    const acc: Account = { id: 'cloud:' + r.userId, email, nickname: existing?.nickname ?? email.split('@')[0], mode: 'cloud', accessToken: r.accessToken, emailVerified: true, createdAt: existing?.createdAt ?? Date.now(), lastLoginAt: Date.now() }
+    const acc: Account = { id: 'cloud:' + r.userId, email, nickname: existing?.nickname ?? email.split('@')[0], mode: 'cloud', accessToken: r.accessToken ?? undefined, refreshToken: r.refreshToken ?? existing?.refreshToken, tokenExpiresAt: r.expiresIn ? Date.now() + r.expiresIn * 1000 : undefined, emailVerified: true, createdAt: existing?.createdAt ?? Date.now(), lastLoginAt: Date.now() }
     saveAll([acc, ...loadAll().filter((a) => a.id !== acc.id)])
     saveCurrentId(acc.id)
     return acc
@@ -148,6 +152,58 @@ export function signOut(): void {
   const acc = currentAccount()
   if (acc?.mode === 'cloud' && acc.accessToken) { void cloudSignOut(acc.accessToken) }
   saveCurrentId(null)
+}
+
+/** v1.4.1：拿到可用的云端 access token——快过期（或 force）且手里有 refresh token 时先续期一次 */
+export async function ensureFreshAccessToken(opts: { force?: boolean; skewMs?: number } = {}): Promise<string | null> {
+  const acc = currentAccount()
+  if (!acc || acc.mode !== 'cloud') return null
+  const skew = opts.skewMs ?? 60 * 1000
+  const fresh = !!acc.accessToken && !opts.force && (!acc.tokenExpiresAt || Date.now() + skew < acc.tokenExpiresAt)
+  if (fresh) return acc.accessToken!
+  if (!acc.refreshToken || !cloudConfigured()) return acc.accessToken ?? null
+  const r = await cloudRefreshToken(acc.refreshToken)
+  const all = loadAll()
+  const updated: Account = { ...acc, accessToken: r.accessToken ?? acc.accessToken, refreshToken: r.refreshToken ?? acc.refreshToken, tokenExpiresAt: r.expiresIn ? Date.now() + r.expiresIn * 1000 : acc.tokenExpiresAt }
+  saveAll(all.map((a) => (a.id === acc.id ? updated : a)))
+  return updated.accessToken ?? null
+}
+
+/** v1.4.1：邮件确认/魔法链接回到站点后，用回调里的 tokens 建立云端登录态（user id 从 access token 的 JWT 载荷解析） */
+export function adoptCloudSession(input: { accessToken: string; refreshToken?: string | null; expiresIn?: number | null; email?: string }): Account | null {
+  const payload = decodeJwtPayload(input.accessToken)
+  const userId = String(payload?.sub ?? '')
+  if (!userId) return null
+  const email = (input.email || String(payload?.email ?? '')).toLowerCase()
+  const all = loadAll()
+  const existing = all.find((a) => a.id === 'cloud:' + userId)
+  const acc: Account = {
+    ...(existing ?? { createdAt: Date.now() }),
+    id: 'cloud:' + userId,
+    email: email || existing?.email || '',
+    nickname: existing?.nickname || (email ? email.split('@')[0] : '学习者'),
+    mode: 'cloud',
+    accessToken: input.accessToken,
+    refreshToken: input.refreshToken ?? existing?.refreshToken,
+    tokenExpiresAt: typeof input.expiresIn === 'number' ? Date.now() + input.expiresIn * 1000 : undefined,
+    emailVerified: true,
+    lastLoginAt: Date.now(),
+  } as Account
+  saveAll([acc, ...all.filter((a) => a.id !== acc.id)])
+  saveCurrentId(acc.id)
+  return acc
+}
+
+/** 解析 JWT 的 payload 段（不校验签名：仅用于本地读取 sub/email；鉴权仍以服务端为准） */
+export function decodeJwtPayload(token: string): Record<string, any> | null {
+  try {
+    const part = String(token).split('.')[1]
+    if (!part) return null
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/')
+    const pad = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+    const json = decodeURIComponent(Array.from(atob(pad)).map((c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''))
+    return JSON.parse(json)
+  } catch { return null }
 }
 
 /** 密码重置：云端走 Supabase 邮件；本地账号返回明确提示（无邮箱服务） */

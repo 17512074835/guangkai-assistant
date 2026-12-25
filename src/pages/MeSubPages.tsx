@@ -3,14 +3,14 @@ import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   ArrowLeft, User, Mail, LogIn, LogOut, ShieldCheck, RefreshCw, Star, Bell, History, Clock, Trash2, CheckCircle2, XCircle,
-  Cloud, Download, Upload, ChevronRight, Info, Search as SearchIcon, MessageCircle, X,
+  Cloud, Download, Upload, ChevronRight, Info, Search as SearchIcon, MessageCircle, X, RotateCcw,
 } from 'lucide-react'
 import { db } from '../db'
 import { back, navigate } from '../lib/router'
 import { APP_VERSION } from '../version'
 import { CHANGELOG } from '../lib/changelog'
 import { currentAccount, signOut, authMode, signIn, signUp, requestPasswordReset, changePassword, passwordStrength, listAccounts } from '../lib/auth'
-import { cloudConfigured } from '../lib/cloud'
+import { cloudConfigured, cloudConfig, cloudConfigSource } from '../lib/cloud'
 import {
   getProfile, saveProfile, listFavorites, removeFavorite, listMessages, markMessageRead, markAllMessagesRead,
   clearMessages, listRecentVisits, clearRecentVisits, checkIntegrity,
@@ -212,16 +212,32 @@ export function SyncPage({ notify }: { notify: (m: string) => void }) {
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
+  const [cfgUrl, setCfgUrl] = useState('')
+  const [cfgKey, setCfgKey] = useState('')
+  const [cfgMsg, setCfgMsg] = useState('')
+  const [cfgErr, setCfgErr] = useState('')
+  const [cfgBusy, setCfgBusy] = useState('')
+  const [preBackupAt, setPreBackupAt] = useState<number | null>(null)
+  const [showCfg, setShowCfg] = useState(false)
+  const [stamp, setStamp] = useState(0)
   const acc = currentAccount()
   const configured = cloudConfigured()
+  const source = cloudConfigSource()
+  const cfg = cloudConfig()
 
   const load = async () => {
-    const { getSyncState, compareWithCloud } = await import('../lib/sync')
-    setSt(await getSyncState())
-    if (configured && acc?.mode === 'cloud') { try { setDiff((await compareWithCloud()).diff) } catch (e) { setError(e instanceof Error ? e.message : '读取云端失败') } }
+    const { getSyncState, compareWithCloud, getPreSyncBackupInfo, autoSyncAvailable } = await import('../lib/sync')
+    const s = await getSyncState()
+    setSt({ ...s, autoAvailable: autoSyncAvailable() })
+    const pb = await getPreSyncBackupInfo(); setPreBackupAt(pb?.at ?? null)
+    if (cloudConfigured() && currentAccount()?.mode === 'cloud') { try { setDiff((await compareWithCloud()).diff) } catch (e) { setError(e instanceof Error ? e.message : '读取云端失败') } }
+    else setDiff(null)
   }
-  useEffect(() => { void load() }, [])
-  const run = async (kind: 'sync' | 'push' | 'pull' | 'merge') => {
+  useEffect(() => { void load() }, [stamp])
+  useEffect(() => { const t = window.setInterval(() => setStamp((x) => x + 1), 30000); return () => window.clearInterval(t) }, [])
+  useEffect(() => { setCfgUrl(cfg?.url ?? ''); setCfgKey('') }, [showCfg, stamp])
+
+  const run = async (kind: 'sync' | 'push' | 'pull' | 'merge' | 'restore') => {
     if (busy) return
     setBusy(kind); setError(''); setMsg('')
     try {
@@ -230,11 +246,45 @@ export function SyncPage({ notify }: { notify: (m: string) => void }) {
       else if (kind === 'push') { await sync.pushLocalToCloud(); setMsg('已把本机数据上传到云端'); notify('上传完成') }
       else if (kind === 'pull') { await sync.pullCloudToLocal(); setMsg('已把云端数据下载并合并到本机（本地已有的数据不会丢）'); notify('下载完成') }
       else if (kind === 'merge') { await sync.mergeCloudIntoLocal(); setMsg('已合并两边数据（按 id/日期去重，不重复发奖）'); notify('合并完成') }
+      else if (kind === 'restore') { const r = await sync.restorePreSyncBackup(); setMsg(`已用首次同步前的本机备份恢复（备份时间 ${fmtDateTime(r.at)}，只补缺不删现有数据）`); notify('已恢复同步前备份') }
       await load()
     } catch (e) { const m = e instanceof Error ? e.message : '操作失败'; setError(m); notify(m) } finally { setBusy('') }
   }
 
+  const saveCfg = async () => {
+    if (cfgBusy) return
+    setCfgBusy('save'); setCfgErr(''); setCfgMsg('')
+    try {
+      const { setCloudConfig, cloudTestConnection } = await import('../lib/cloud')
+      const next = setCloudConfig({ url: cfgUrl, anonKey: cfgKey })
+      const t = await cloudTestConnection(next)
+      setCfgUrl(next.url); setCfgKey('')
+      setCfgMsg(t.ok ? `已保存并生效（${next.url}）· ${t.message}` : `已保存，但${t.message}——请核对 URL 与 anon key`)
+      notify(t.ok ? '云端配置已保存' : '云端配置已保存，连接校验未通过')
+      setStamp((x) => x + 1)
+    } catch (e) { setCfgErr(e instanceof Error ? e.message : '保存失败') } finally { setCfgBusy('') }
+  }
+  const testCfg = async () => {
+    if (cfgBusy) return
+    setCfgBusy('test'); setCfgErr(''); setCfgMsg('')
+    try {
+      const { cloudTestConnection } = await import('../lib/cloud')
+      const cfg2 = cfg ?? (cfgUrl && cfgKey ? { url: cfgUrl, anonKey: cfgKey } : null)
+      if (!cfg2) throw new Error('先填写并保存项目地址与 anon key')
+      const t = await cloudTestConnection(cfg2)
+      setCfgMsg(t.message)
+      if (!t.ok) setCfgErr(t.message)
+    } catch (e) { setCfgErr(e instanceof Error ? e.message : '测试失败') } finally { setCfgBusy('') }
+  }
+  const clearCfg = async () => {
+    const { clearCloudConfig } = await import('../lib/cloud')
+    clearCloudConfig(); setCfgUrl(''); setCfgKey(''); setCfgMsg(''); setCfgErr('')
+    notify('已清除本机云端配置（如果构建期还配置了 VITE_SUPABASE_* 则仍生效）')
+    setStamp((x) => x + 1)
+  }
+
   if (!st) return <div className="page"><SubTop title="云端同步" /><div className="card muted center">加载中…</div></div>
+  const autoAvailable = !!st.autoAvailable
   return (
     <div className="page">
       <SubTop title="云端同步" desc="本地优先 · 按类型合并 · 防重复 · 离线补传" />
@@ -242,30 +292,66 @@ export function SyncPage({ notify }: { notify: (m: string) => void }) {
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="card">
         <div className="sync-status-row"><Cloud size={18} /><b>{configured ? (acc?.mode === 'cloud' ? '云端已配置 · 已登录云端账号' : '云端已配置 · 未登录云端账号') : '云端服务未配置（仅本地保存）'}</b></div>
-        <p className="permission-hint">同步状态：{st.lastResult === 'success' ? '上次同步成功' : st.lastResult === 'failed' ? '上次同步失败' : '还没有同步过'} · 最近同步时间：{st.lastSyncAt ? fmtDateTime(st.lastSyncAt) : '—'}{st.lastError ? `（${st.lastError}）` : ''}{st.dirty ? ' · 本地有尚未同步的更改' : ''}</p>
-        {!configured && <p className="permission-hint">要开启跨设备同步：在 Supabase 建项目，把 URL 与 anon key 配到构建环境变量（GitHub Actions Secrets：VITE_SUPABASE_URL、VITE_SUPABASE_ANON_KEY），并执行 README 中的建表和 RLS 语句。未配置时应用照常本地使用，登录为本地账号模式。</p>}
-        {configured && acc?.mode !== 'cloud' && <p className="permission-hint">登录云端账号后即可上传/下载/合并数据。</p>}
-        {diff && (
-          <div className="sync-diff">
-            <div className="sync-diff-col"><b>本机</b><span>课程 {diff.local.courses} · 题目 {diff.local.questions} · 答题 {diff.local.answerHistory}</span><span>错题 {diff.local.wrongQuestions} · 积分流水 {diff.local.rewardLedger} · 签到 {diff.local.rewardDays}</span><span>宠物 {diff.local.pets} · 考试 {diff.local.exams}</span></div>
-            <div className="sync-diff-col"><b>云端</b><span>课程 {diff.cloud.courses} · 题目 {diff.cloud.questions} · 答题 {diff.cloud.answerHistory}</span><span>错题 {diff.cloud.wrongQuestions} · 积分流水 {diff.cloud.rewardLedger} · 签到 {diff.cloud.rewardDays}</span><span>宠物 {diff.cloud.pets} · 考试 {diff.cloud.exams}</span></div>
-            <div className="sync-diff-sum">仅本地有 {diff.localOnly} 条 · 仅云端有 {diff.cloudOnly} 条 · 内容不同的冲突 {diff.conflicts} 条</div>
-          </div>
-        )}
+        {configured && cfg && <p className="permission-hint">后端：{cfg.url} · 来源：{source === 'runtime' ? '本机设置' : '构建环境变量'}</p>}
+        {configured && acc?.mode !== 'cloud' && <p className="permission-hint">云端已可用，但还没登录云端账号：到「我的 → 账号与安全」登录或注册（第一次用当前邮箱，注册后按邮件验证）。</p>}
+        <p className="permission-hint">同步状态：{st.lastResult === 'success' ? '上次同步成功' : st.lastResult === 'failed' ? '上次同步失败' : '还没有同步过'} · 最近同步时间：{st.lastSyncAt ? fmtDateTime(st.lastSyncAt) : '—'}{st.lastError ? `（${st.lastError}）` : ''}{st.dirty ? ' · 本地有尚未同步的更改' : ' · 本地与上次同步一致'}</p>
+        <p className="permission-hint">自动同步：{autoAvailable ? '已开启（每 3 分钟最多一次；切回前台、网络恢复时也会尝试）' : (configured ? '登录云端账号后自动开启' : '未配置后端')}</p>
+        {!configured && <p className="permission-hint">要开启跨设备同步：在 Supabase 建项目，把 URL 与 anon key 配到构建环境变量或下面「云端服务设置」，并执行 README 里的建表和 RLS 语句。未配置时应用照常本地使用，登录为本地账号模式。</p>}
         <div className="sheet-actions" style={{ flexWrap: 'wrap' }}>
           <button className="btn btn-primary btn-sm" disabled={!!busy || !configured || acc?.mode !== 'cloud'} onClick={() => run('sync')}><RefreshCw size={14} /> {busy === 'sync' ? '同步中…' : '立即同步'}</button>
           <button className="btn btn-secondary btn-sm" disabled={!!busy || !configured || acc?.mode !== 'cloud'} onClick={() => run('push')}><Upload size={14} /> 上传本机 → 云端</button>
           <button className="btn btn-secondary btn-sm" disabled={!!busy || !configured || acc?.mode !== 'cloud'} onClick={() => run('pull')}><Download size={14} /> 下载云端 → 本地</button>
           <button className="btn btn-secondary btn-sm" disabled={!!busy || !configured || acc?.mode !== 'cloud'} onClick={() => run('merge')}><Cloud size={14} /> 合并两边</button>
-          <button className="btn btn-secondary btn-sm" onClick={() => { void load().catch(() => {}) }}>刷新对比</button>
+          <button className="btn btn-secondary btn-sm" onClick={() => { setStamp((x) => x + 1) }}>刷新对比</button>
         </div>
       </div>
-      <p className="permission-hint" style={{ marginTop: 12 }}>合并规则：答题历史/错题/课程/题目/流水/考试/核查按唯一 id 去重；签到与宝箱按日期去重；错题次数取大、掌握取「任一未掌握则未掌握」；宠物经验取大不倒退；积分余额由流水重算不重复发放；首次同步前先导出一份本地备份，不默认用云端空数据覆盖本地。</p>
+
+      {/* v1.4.1 云端服务设置（本机即时生效，不必重新构建站点） */}
+      <div className="section-title"><span>云端服务设置（本机）</span><span className="set-tag">{source === 'runtime' ? '本机设置生效中' : source === 'env' ? '构建期配置生效中' : '未配置'}</span></div>
+      <div className="card">
+        <p className="permission-hint" style={{ marginBottom: 6 }}>在 Supabase → Project Settings → API 里复制「Project URL」和「anon public key」填到下面，保存后本机立即生效（存在这台设备的浏览器里，不上传）。不想手动填也可用仓库 Secrets（VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY）随站点发布。</p>
+        <button className="btn btn-secondary btn-sm" onClick={() => setShowCfg((v) => !v)}>{showCfg ? '收起设置' : '填写 / 修改云端配置'}</button>
+        {showCfg && (
+          <div style={{ marginTop: 10 }}>
+            {cfgErr && <div className="form-error" role="alert">{cfgErr}</div>}
+            {cfgMsg && <div className="ok-box" role="status">{cfgMsg}</div>}
+            <label className="field-label" htmlFor="cfg-url">Project URL</label>
+            <input id="cfg-url" className="input" type="url" value={cfgUrl} onChange={(e) => setCfgUrl(e.target.value)} placeholder="https://xxxxx.supabase.co" autoComplete="off" spellCheck={false} />
+            <label className="field-label" htmlFor="cfg-key" style={{ marginTop: 8 }}>anon public key（公开级别，受 RLS 保护；不要填 service_role）</label>
+            <textarea id="cfg-key" className="textarea" rows={3} value={cfgKey} onChange={(e) => setCfgKey(e.target.value)} placeholder="eyJhbGciOi... 或 sb_publishable_..." autoComplete="off" spellCheck={false} />
+            <div className="sheet-actions" style={{ flexWrap: 'wrap', marginTop: 8 }}>
+              <button className="btn btn-primary btn-sm" disabled={!!cfgBusy || !cfgUrl || !cfgKey} onClick={saveCfg}>{cfgBusy === 'save' ? '保存中…' : '保存并测试'}</button>
+              <button className="btn btn-secondary btn-sm" disabled={!!cfgBusy || (!cfg && !(cfgUrl && cfgKey))} onClick={testCfg}>{cfgBusy === 'test' ? '测试中…' : '测试连接'}</button>
+              {source === 'runtime' && <button className="btn btn-secondary btn-sm" onClick={clearCfg}>清除本机配置</button>}
+            </div>
+            <p className="permission-hint" style={{ marginTop: 8 }}>提示：anon key 只用于公开客户端请求；登录后的数据访问由 Supabase 行级安全（RLS）按你的账号 uid 隔离。保存后如需切换账号，到「账号与安全」退出再登录。</p>
+          </div>
+        )}
+      </div>
+
+      {diff && (
+        <div className="card" style={{ marginTop: 10 }}>
+          <div className="sync-diff">
+            <div className="sync-diff-col"><b>本机</b><span>课程 {diff.local.courses} · 题目 {diff.local.questions} · 答题 {diff.local.answerHistory}</span><span>错题 {diff.local.wrongQuestions} · 积分流水 {diff.local.rewardLedger} · 签到 {diff.local.rewardDays}</span><span>宠物 {diff.local.pets} · 考试 {diff.local.exams}</span></div>
+            <div className="sync-diff-col"><b>云端</b><span>课程 {diff.cloud.courses} · 题目 {diff.cloud.questions} · 答题 {diff.cloud.answerHistory}</span><span>错题 {diff.cloud.wrongQuestions} · 积分流水 {diff.cloud.rewardLedger} · 签到 {diff.cloud.rewardDays}</span><span>宠物 {diff.cloud.pets} · 考试 {diff.cloud.exams}</span></div>
+            <div className="sync-diff-sum">仅本地有 {diff.localOnly} 条 · 仅云端有 {diff.cloudOnly} 条 · 内容不同的冲突 {diff.conflicts} 条{diff.cloudUpdatedAt ? ` · 云端更新于 ${String(diff.cloudUpdatedAt).slice(0, 19).replace('T', ' ')}` : ''}</div>
+          </div>
+        </div>
+      )}
+
+      {preBackupAt && (
+        <div className="card" style={{ marginTop: 10 }}>
+          <div className="sync-status-row"><ShieldCheck size={18} /><b>首次同步前的本机安全备份</b></div>
+          <p className="permission-hint">已在本机保存了一份同步前的数据快照（{fmtDateTime(preBackupAt)}）。如果同步结果不符合预期，可一键恢复（合并导入，只补缺不删现有数据）。</p>
+          <div className="sheet-actions"><button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => run('restore')}><RotateCcw size={14} /> {busy === 'restore' ? '恢复中…' : '恢复同步前备份'}</button></div>
+        </div>
+      )}
+
+      <p className="permission-hint" style={{ marginTop: 12 }}>合并规则：答题历史/错题/课程/题目/流水/考试/核查按唯一 id 去重；签到与宝箱按日期去重；错题次数取大、掌握取「任一未掌握则未掌握」；宠物经验取大不倒退；积分余额由流水重算不重复发放；首次同步前先在本机存一份备份，不默认用云端空数据覆盖本地。</p>
     </div>
   )
 }
 
-// ================= 我的收藏 =================
 
 const FAV_KIND_LABEL: Record<string, string> = { feature: '功能', question: '题目', knowledge: '知识点' }
 

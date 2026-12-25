@@ -124,11 +124,12 @@ describe('v1.4.0 更新日志单入口', () => {
     expect(appSrc).toContain("case 'me/changelog'")
     expect(meSubSrc).toContain('export function ChangelogPage')
   })
-  it('CHANGELOG 版本倒序（最新在前），最新为 1.4.0', () => {
-    expect(CHANGELOG[0].version).toBe('1.4.0')
+  it('CHANGELOG 版本倒序（最新在前），最新为当前版本', () => {
+    expect(CHANGELOG[0].version).toBe('1.4.1')
     const vs = CHANGELOG.map((c) => c.version)
     expect(vs.length).toBeGreaterThanOrEqual(8)
-    expect(vs[0]).toBe('1.4.0')
+    expect(vs).toContain('1.4.0')
+    expect(vs[0]).toBe('1.4.1')
     expect(new Set(vs).size).toBe(vs.length)
     for (const c of CHANGELOG) expect(c.items.length).toBeGreaterThan(0)
   })

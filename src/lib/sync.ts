@@ -9,8 +9,8 @@
  *   - 个人设置/资料：冲突时由用户选择（merge 默认保留本地）
  */
 import { db, exportAll, importBackup, type BackupFile } from '../db/index'
-import { cloudConfigured, cloudPullSnapshot, cloudPushSnapshot } from './cloud'
-import { currentAccount } from './auth'
+import { cloudConfigured, cloudPullSnapshot, cloudPushSnapshot, isCloudAuthError } from './cloud'
+import { currentAccount, ensureFreshAccessToken } from './auth'
 
 export interface DiffSummary {
   local: { courses: number; questions: number; answerHistory: number; wrongQuestions: number; rewardLedger: number; rewardDays: number; pets: number; exams: number; favorites: number }
@@ -36,6 +36,26 @@ export interface SyncState {
 }
 
 const SYNC_META_KEY = 'gk-sync-state'
+
+/** v1.4.1：云端请求统一带有效 token；遇到 401/403（token 过期）强制刷新一次并重试 */
+async function withCloudToken<T>(fn: (userId: string, token: string) => Promise<T>): Promise<T> {
+  const acc = currentAccount()
+  if (!acc || acc.mode !== 'cloud') throw new Error('请先登录云端账号')
+  if (!cloudConfigured()) throw new Error('云端服务未配置')
+  const userId = acc.id.replace(/^cloud:/, '')
+  let token: string | null = null
+  try { token = await ensureFreshAccessToken() } catch { token = acc.accessToken ?? null }
+  if (!token) throw new Error('云端会话无效，请重新登录云端账号')
+  try {
+    return await fn(userId, token)
+  } catch (e) {
+    if (!isCloudAuthError(e)) throw e
+    let retried: string | null = null
+    try { retried = await ensureFreshAccessToken({ force: true }) } catch { retried = null }
+    if (!retried) throw e
+    return await fn(userId, retried)
+  }
+}
 
 export async function getSyncState(): Promise<SyncState> {
   const rec = await db.appMeta.get(SYNC_META_KEY)
@@ -86,7 +106,7 @@ export async function compareWithCloud(): Promise<{ diff: DiffSummary; local: Ba
   let cloud: BackupFile | null = null
   let cloudUpdatedAt: string | null = null
   if (acc?.mode === 'cloud' && acc.accessToken && cloudConfigured()) {
-    const pulled = await cloudPullSnapshot(acc.id.replace(/^cloud:/, ''), acc.accessToken)
+    const pulled = await withCloudToken((userId, token) => cloudPullSnapshot(userId, token))
     if (pulled) { cloud = pulled.snapshot as BackupFile; cloudUpdatedAt = pulled.updatedAt }
   }
   const lc = countOf(local)
@@ -242,7 +262,7 @@ export async function pushLocalToCloud(): Promise<string> {
   if (!acc || acc.mode !== 'cloud' || !acc.accessToken) throw new Error('请先登录云端账号')
   if (!cloudConfigured()) throw new Error('云端服务未配置')
   const local = await exportAll()
-  const updatedAt = await cloudPushSnapshot(acc.id.replace(/^cloud:/, ''), acc.accessToken, local)
+  const updatedAt = await withCloudToken((userId, token) => cloudPushSnapshot(userId, token, local))
   await setSyncState({ lastSyncAt: Date.now(), lastResult: 'success', lastError: null, fingerprint: await localFingerprint() })
   return updatedAt
 }
@@ -251,7 +271,7 @@ export async function pushLocalToCloud(): Promise<string> {
 export async function pullCloudToLocal(): Promise<{ applied: boolean; updatedAt: string }> {
   const acc = currentAccount()
   if (!acc || acc.mode !== 'cloud' || !acc.accessToken) throw new Error('请先登录云端账号')
-  const pulled = await cloudPullSnapshot(acc.id.replace(/^cloud:/, ''), acc.accessToken)
+  const pulled = await withCloudToken((userId, token) => cloudPullSnapshot(userId, token))
   if (!pulled) throw new Error('云端还没有备份数据')
   const snap = pulled.snapshot as BackupFile
   // v1.2.4：统一走 importBackup 合并导入（课程已存在时也会补齐缺失题目与学习记录，按 id 去重、不覆盖本地已有）
@@ -260,17 +280,60 @@ export async function pullCloudToLocal(): Promise<{ applied: boolean; updatedAt:
   return { applied: true, updatedAt: pulled.updatedAt }
 }
 
+// ---------------- v1.4.1 首次同步前的本机安全备份（存 db.meta，不上传、不随清空账号丢失，直至下一次同步覆盖） ----------------
+const PRESYNC_BACKUP_KEY = 'gk-sync-presync-backup'
+
+async function savePreSyncBackup(snapshot: BackupFile): Promise<void> {
+  try {
+    await db.meta.put({ key: PRESYNC_BACKUP_KEY, value: { at: Date.now(), snapshot } })
+  } catch { /* 备份失败不阻塞同步；syncNow 会在没有旧同步记录时仍照常执行 */ }
+}
+
+/** 是否有「首次同步前」的本机安全备份；返回备份时间（毫秒）或 null */
+export async function getPreSyncBackupInfo(): Promise<{ at: number } | null> {
+  try {
+    const rec = await db.meta.get(PRESYNC_BACKUP_KEY)
+    const v = rec?.value as { at?: number } | undefined
+    return v?.at ? { at: v.at } : null
+  } catch { return null }
+}
+
+/** 用「首次同步前」的本机安全备份覆盖恢复本地数据（合并导入：只补缺，不删现有数据） */
+export async function restorePreSyncBackup(): Promise<{ restored: boolean; at: number }> {
+  const rec = await db.meta.get(PRESYNC_BACKUP_KEY)
+  const v = rec?.value as { at?: number; snapshot?: BackupFile } | undefined
+  if (!v?.snapshot) throw new Error('没有找到首次同步前的本机备份')
+  await importBackup(v.snapshot)
+  return { restored: true, at: v.at ?? 0 }
+}
+
 /** 自动/手动同步：本地与云端比较 → 合并 → 上传 */
 /** v1.4.0 自动同步节流：每 AUTO_SYNC_MIN_INTERVAL 毫秒最多一次；只在已配置云端且登录云端账号时生效 */
 export const AUTO_SYNC_MIN_INTERVAL = 3 * 60 * 1000
 let lastAutoAttempt = 0
+let autoSyncRunning = false
 export async function maybeAutoSync(now: number = Date.now()): Promise<{ ran: boolean; ok?: boolean; message?: string }> {
   const acc = currentAccount()
   if (!acc || acc.mode !== 'cloud' || !acc.accessToken || !cloudConfigured()) return { ran: false }
+  if (autoSyncRunning) return { ran: false }
   if (now - lastAutoAttempt < AUTO_SYNC_MIN_INTERVAL) return { ran: false }
   lastAutoAttempt = now
-  const r = await syncNow()
-  return { ran: true, ok: r.ok, message: r.message }
+  autoSyncRunning = true
+  try {
+    const r = await syncNow()
+    return { ran: true, ok: r.ok, message: r.message }
+  } finally { autoSyncRunning = false }
+}
+
+/** v1.4.1：回到前台/网络恢复时立即尝试同步一次（同样受 3 分钟节流保护） */
+export async function autoSyncOnResume(): Promise<{ ran: boolean; ok?: boolean; message?: string }> {
+  return maybeAutoSync(Date.now())
+}
+
+/** 供界面展示：自动同步是否可用（已配置 + 已登录云端） */
+export function autoSyncAvailable(): boolean {
+  const acc = currentAccount()
+  return !!(acc && acc.mode === 'cloud' && acc.accessToken && cloudConfigured())
 }
 
 export async function syncNow(): Promise<{ ok: boolean; message: string; pulled: boolean; pushed: boolean }> {
@@ -278,7 +341,10 @@ export async function syncNow(): Promise<{ ok: boolean; message: string; pulled:
   if (!acc || acc.mode !== 'cloud' || !acc.accessToken) return { ok: false, message: '未登录云端账号；本地数据已保存在本机，登录后可开启跨设备同步', pulled: false, pushed: false }
   if (!cloudConfigured()) return { ok: false, message: '云端服务未配置：当前仅本地保存', pulled: false, pushed: false }
   try {
-    const pulled = await cloudPullSnapshot(acc.id.replace(/^cloud:/, ''), acc.accessToken)
+    // v1.4.1：首次同步（本机从未同步过）前，先把本机当前数据存一份安全备份，随时可恢复
+    const st0 = await getSyncState()
+    if (!st0.lastSyncAt) { try { await savePreSyncBackup(await exportAll()) } catch { /* ignore */ } }
+    const pulled = await withCloudToken((userId, token) => cloudPullSnapshot(userId, token))
     if (pulled) {
       const snap = pulled.snapshot as BackupFile
       const local = await exportAll()
@@ -286,7 +352,7 @@ export async function syncNow(): Promise<{ ok: boolean; message: string; pulled:
       await applySnapshot(merged)
     }
     const local = await exportAll()
-    const updatedAt = await cloudPushSnapshot(acc.id.replace(/^cloud:/, ''), acc.accessToken, local)
+    const updatedAt = await withCloudToken((userId, token) => cloudPushSnapshot(userId, token, local))
     await setSyncState({ lastSyncAt: Date.now(), lastResult: 'success', lastError: null, fingerprint: await localFingerprint() })
     return { ok: true, message: `同步完成（云端版本 ${updatedAt.slice(0, 19).replace('T', ' ')}）`, pulled: !!pulled, pushed: true }
   } catch (e) {

@@ -1,4 +1,4 @@
-# 广开智能答题助手  v1.4.0
+# 广开智能答题助手  v1.4.1
 
 广东开放大学学习者的刷题 PWA：课程管理、独立题库、PDF 导入、随机刷题、错题本、模拟考试、答案核查、每日打卡与奖励、学习冒险乐园（宠物 / 宝箱 / 挑战赛 / 冒险地图 / AI 学习伙伴 / 年度报告）与备份恢复。
 
@@ -14,6 +14,16 @@
 - 云同步：合并引擎（`src/lib/sync.ts`）与 `cloud.ts` 保持现状；未配置 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` 时仍为本地账号模式，SyncPage 明确显示未配置与配置方法；配置后登录云端账号即可使用
 - 版本号 1.4.0（`src/version.ts`、`package.json`、`README`、关于页、iOS 工程 MARKETING_VERSION 1.4.0 / CURRENT_PROJECT_VERSION 140）；新增 `src/lib/v140.test.ts`（21 条）、`src/db/v140.test.ts`（9 条）、`testdata/_v140_e2e.py`（21 项）；题库 10 门 3164 题、题目 ID 与答案、学习记录未变
 
+## v1.4.1 云端同步（2026-12-26）
+
+- 云端服务设置（本机）：`我的 → 数据备份与同步 → 云端同步 → 云端服务设置（本机）`，填 Supabase 项目 URL 与 anon public key，点「保存并测试」立即生效（存本机 localStorage `gk-cloud-cfg-v1`，不写进代码/站点、不上传）。也支持构建期 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`（GitHub Secrets）随站点发布；两者都在时本机设置优先。
+- 账号：`我的 → 账号与安全` 注册/登录云端账号；登录后保存 refresh_token 与到期时间，同步时快过期或遇到 401/403 自动续期并重试一次；邮件确认/重置链接回跳会自动接管登录态。
+- 同步：`云端同步` 页「立即同步」= 拉云端 → 按类型合并导入 → 上传合并结果；上传/下载/合并两边各有单独按钮；显示本机/云端数量对比与自动同步状态。
+- 自动同步：已配置且登录云端账号时，每 60 秒轮询（节流 3 分钟）+ 切回前台 + 网络恢复各尝试一次。
+- 首次同步前本机安全备份：本机从未同步过时，首次同步前把当前全部数据存进 IndexedDB `meta`（不上传）；同步页可「恢复同步前备份」（合并导入，只补缺不删现有数据）。
+- 验证方式：本地 mock Supabase（`testdata/_mock_supabase.py`，实现 `/auth/v1/*` 与 `/rest/v1/gk_sync` + RLS 校验）配合 `testdata/_v141_cloud_e2e.py` 两台隔离浏览器：注册→登录→首次同步上传 10 门 3164 题→第二台设备登录拉取并合并→双向新增答题记录→token 失效自动续期，22/22 通过；`src/lib/v141.test.ts` 18 条单测（URL 归一化/配置/续期/本机备份逻辑）。
+- **真正跨设备使用只需两步**：① 在 Supabase 建免费项目并执行下面「云端同步（可选，Supabase）配置」的 SQL（建表 `gk_sync` + 开 RLS + 策略）；② 在应用 `云端同步 → 云端服务设置（本机）` 填该项目的 Project URL 与 anon public key（或把这两个值填进仓库 Secrets 让所有人默认可用）。当前仓库未配置任何真实 Supabase 项目，所以线上站点仍以本地账号模式运行，不会伪造同步成功。
+
 ## 在线使用（GitHub Pages 固定地址）
 
 https://17512074835.github.io/guangkai-assistant/
@@ -23,7 +33,7 @@ https://17512074835.github.io/guangkai-assistant/
 - iPhone / iPad：Safari 打开上面地址 → 分享 → 添加到主屏幕，之后像 App 一样全屏运行，离线可用。
 - 数据保存在本机 IndexedDB，可在「我的 → 导出全部数据」备份为 JSON。
 
-## iOS 个人安装版（Capacitor 6，v1.3.0）
+## iOS 个人安装版（Capacitor 6，现行 v1.4.1）
 
 同一份 React + Vite 应用同时构建为：
 
@@ -97,6 +107,10 @@ npm run test       # 单元测试（vitest）
 
 默认是**本地账号模式**（全部功能离线可用；注册/登录只在本机校验密码哈希；云端同步按钮明确显示未配置，不伪造成功）。
 
+配置方式二选一或并用（本机设置优先）：
+- **在应用里填（推荐，个人使用，无需重新部署）**：`我的 → 数据备份与同步 → 云端同步 → 填写 / 修改云端配置`，填 Project URL 与 anon public key，点「保存并测试」。仅存这台设备的浏览器，不上传、不进仓库。
+- **构建期环境变量（所有人默认可用）**：GitHub 仓库 Secrets 配 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`，推送后 Pages 工作流重新构建站点。
+
 要开启真正的跨设备同步，在 Supabase 建一个免费项目，然后：
 
 1. 在 Supabase 的 SQL Editor 执行：
@@ -108,8 +122,12 @@ create table if not exists public.gk_sync (
   updated_at timestamptz not null default now()
 );
 alter table public.gk_sync enable row level security;
+drop policy if exists "own sync rows" on public.gk_sync;
 create policy "own sync rows" on public.gk_sync
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- 可选（推荐）：限制每个账号只能访问自己那一行；上面策略已足够
+-- 在 Authentication → Providers → Email 里保持 Email 启用；如果不想收验证邮件，可关掉 "Confirm email"（仅个人自用）
 ```
 
 2. 在 GitHub 仓库 Settings → Secrets and variables → Actions 添加：

@@ -32,8 +32,9 @@ const LazyHubs = { Learn: lazy(() => import('./pages/Hubs').then((m) => ({ defau
 import { APP_VERSION } from './version'
 import { loadPrefs, savePrefs, normalizePrefs, applyPrefs, resolveDark, systemDark, type Prefs } from './lib/prefs'
 import { useRoute, navigate, back, switchPrimary, startRouter, useScrollRestore, type RouteState, getUIState } from './lib/router'
-import { recordVisit, getProfile } from './db/appdata'
+import { recordVisit, getProfile, saveProfile } from './db/appdata'
 import { syncNativeStatusBar } from './lib/nativeApp'
+import { cloudConfigured } from './lib/cloud'
 import { resolvePageBackground, applyPageBackground, type PageKey } from './lib/pageBackgrounds'
 import { titleOf, primaryOf, PRIMARY_TABS, QUICK_ACTIONS } from './lib/nav'
 
@@ -112,21 +113,27 @@ export default function App() {
     return () => { cancelled = true; window.removeEventListener('gk-profile-saved', onSaved) }
   }, [path, profileReady])
 
-  // v1.4.0：云端自动同步（仅在已配置 Supabase 且登录云端账号时；每 3 分钟最多一次，前台可见时）
+  // v1.4.1：云端自动同步（仅在已配置云端且登录云端账号时生效；3 分钟节流）——
+  // 定时 60s 轮询 + 回到前台 + 网络恢复 各尝试一次；隐藏/未登录/未配置时直接跳过
   useEffect(() => {
     let stopped = false
-    const tick = async () => {
-      if (stopped || typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    const tick = async (from: 'timer' | 'visible' | 'online') => {
+      if (stopped) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       try {
-        if ((document as any).visibilityState === 'hidden' && typeof document !== 'undefined') return
         const { maybeAutoSync } = await import('./lib/sync')
         const r = await maybeAutoSync()
-        if (r.ran && r.ok === false) { /* 静默失败，页面显示手动同步入口 */ }
+        if (r.ran && r.ok === false) notify(`自动同步未成功：${r.message ?? ''}`)
+        void from
       } catch { /* ignore */ }
     }
-    const t = window.setInterval(() => { void tick() }, 60 * 1000)
-    return () => { stopped = true; window.clearInterval(t) }
-  }, [])
+    const t = window.setInterval(() => { void tick('timer') }, 60 * 1000)
+    const onVisible = () => { if (document.visibilityState === 'visible') void tick('visible') }
+    const onOnline = () => { void tick('online') }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onOnline)
+    return () => { stopped = true; window.clearInterval(t); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('online', onOnline) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 滚动位置记忆
   useScrollRestore()
@@ -203,6 +210,33 @@ export default function App() {
   }, [])
 
   const courseCount = useLiveQuery(() => db.courses.count(), [], 0)
+
+  // v1.4.1：处理邮件确认/魔法链接回跳（Supabase 把 #access_token=...&refresh_token=... 放在 hash 里）
+  useEffect(() => {
+    let cancelled = false
+    const run = async () => {
+      try {
+        const h = window.location.hash || ''
+        if (!/[#&](access_token|refresh_token)=/.test(h)) return
+        const p = new URLSearchParams(h.replace(/^#\/?/, ''))
+        const access = p.get('access_token'); const refresh = p.get('refresh_token')
+        const typ = p.get('type') || ''
+        if (!access) return
+        // 先把 hash 清干净（避免把 token 留在地址栏/历史里），再建立登录态
+        try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/me/account') } catch { /* ignore */ }
+        if (!cloudConfigured()) return
+        const { adoptCloudSession } = await import('./lib/auth')
+        const acc = adoptCloudSession({ accessToken: access, refreshToken: refresh, expiresIn: Number(p.get('expires_in')) || null, email: p.get('email') ?? undefined })
+        if (cancelled || !acc) return
+        notify(typ === 'recovery' ? '已通过邮件链接登录，请到「账号与安全」修改密码' : '邮箱验证成功，已登录云端账号')
+        const prof = await getProfile(); await saveProfile({ mode: 'account', nickname: acc.nickname || prof.nickname, avatar: prof.avatar || '🎓' })
+        setProfileMode('account')
+        navigate('me/account')
+      } catch { /* ignore */ }
+    }
+    void run()
+    return () => { cancelled = true }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const booting = !profileReady
   const showWelcome = profileReady && profileMode === 'none' && !['welcome', 'login', 'signup'].includes(path)

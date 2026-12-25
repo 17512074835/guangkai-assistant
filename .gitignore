@@ -20,3 +20,8 @@ testdata/_ios_artifacts_latest/
 deliverables/
 testdata/_ios_build_log.txt
 testdata/_ios_full_log.txt
+
+# v1.4.1 测试产物（mock 服务日志、临时 sha 文件）
+testdata/_ios_artifacts_v140/
+testdata/_v140_remote_sha.txt
+.tmpbuild/

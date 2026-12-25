@@ -249,3 +249,29 @@ describe('v1.4.1 云端同步 UI 接线（静态）', () => {
     expect(src).toContain('maybeAutoSync')
   })
 })
+
+describe('v1.4.2 认证回跳 hash 保留 + 登录报错中文提示', () => {
+  it('isAuthCallbackHash：只认 #access_token= / #refresh_token=（含 &type=recovery 等），不把普通路由当回调', async () => {
+    const { isAuthCallbackHash } = await import('./router')
+    expect(isAuthCallbackHash('#access_token=abc&refresh_token=def&type=recovery')).toBe(true)
+    expect(isAuthCallbackHash('#refresh_token=def&type=signup')).toBe(true)
+    expect(isAuthCallbackHash('#/home')).toBe(false)
+    expect(isAuthCallbackHash('#/me/account?access_token=x')).toBe(false)
+    expect(isAuthCallbackHash('')).toBe(false)
+  })
+  it('router 初始化与 startRouter 不会把认证回跳 hash 覆写为 #/home（否则邮件确认/找回密码链接失效）', async () => {
+    const fs = await import('node:fs')
+    const src = fs.readFileSync(new URL('./router.ts', import.meta.url), 'utf8')
+    expect(src).toContain('if (isAuthCallbackHash(window.location.hash)) return')
+    expect(src).toContain('if (!isAuthCallbackHash(window.location.hash)) {')
+    expect(src).toContain('window.history.replaceState({ gkKey: currentEntry().key }')
+  })
+  it('登录 401 invalid_credentials 转成中文可行动提示（含「忘记密码」指引），注册已存在提示去登录', async () => {
+    const fs = await import('node:fs')
+    const auth = fs.readFileSync(new URL('./auth.ts', import.meta.url), 'utf8')
+    expect(auth).toContain('邮箱或密码不正确')
+    expect(auth).toContain('忘记密码')
+    expect(auth).toContain('这个邮箱已经在云端注册过了')
+    expect(auth).toContain('邮箱还没验证')
+  })
+})

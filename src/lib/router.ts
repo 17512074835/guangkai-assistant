@@ -22,6 +22,14 @@ const PRIMARY_SCROLL_KEY = 'gk-primary-scroll-v12'
 let seq = 0
 const newId = () => `r${Date.now().toString(36)}${(++seq).toString(36)}`
 
+/** v1.4.2：是否为 Supabase 认证回跳 hash（#access_token=… 或 #refresh_token=…&type=recovery 等）——不是路由 */
+export function isAuthCallbackHash(hash: string): boolean {
+  const h = hash || ''
+  if (!h.startsWith('#')) return false
+  if (h.startsWith('#/')) return false
+  return /(?:^#|&)(access_token|refresh_token)=/.test(h)
+}
+
 function parseHash(hash: string): RouteState | null {
   const h = (hash || '').replace(/^#\/?/, '')
   if (!h) return null
@@ -69,6 +77,8 @@ function loadPersisted(): RouterState | null {
 
 let state: RouterState = (() => {
   if (typeof window === 'undefined') return { entries: [{ path: 'home', params: {}, key: newId(), scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
+  // v1.4.2：Supabase 邮件确认 / 找回密码回跳会把 #access_token=…&refresh_token=… 放在 hash 里——这不是路由，保留原样交给 App 处理（不能在这里被 parseHash 当成路径、被 replaceState 冲掉）
+  if (isAuthCallbackHash(window.location.hash)) return { entries: [{ path: 'home', params: {}, key: newId(), scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
   const fromHash = parseHash(window.location.hash)
   if (fromHash) return { entries: [{ ...fromHash, scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
   return loadPersisted() ?? { entries: [{ path: 'home', params: {}, key: newId(), scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
@@ -105,7 +115,10 @@ let started = false
 export function startRouter(): void {
   if (started || typeof window === 'undefined') return
   started = true
-  window.history.replaceState({ gkKey: currentEntry().key }, '', toHash(currentEntry().path, currentEntry().params))
+  // v1.4.2：认证回跳 hash（邮件确认 / 找回密码）不能被改写成 #/home，保留给 App 读取 token
+  if (!isAuthCallbackHash(window.location.hash)) {
+    window.history.replaceState({ gkKey: currentEntry().key }, '', toHash(currentEntry().path, currentEntry().params))
+  }
   window.addEventListener('popstate', (ev) => {
     const st = (ev.state || {}) as { gkKey?: string }
     let idx = -1

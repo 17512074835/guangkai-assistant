@@ -109,7 +109,13 @@ export async function signUp(input: { email: string; password: string; nickname?
   if (!pw.ok) throw new Error(pw.message)
   const nickname = (input.nickname ?? '').trim() || email.split('@')[0]
   if (cloudConfigured()) {
-    const r = await cloudSignUp(email, input.password)
+    let r: Awaited<ReturnType<typeof cloudSignUp>>
+    try { r = await cloudSignUp(email, input.password) } catch (e) {
+      const m = e instanceof Error ? e.message : ''
+      if (/already registered|already exists|user_already_exists/i.test(m)) throw new Error('这个邮箱已经在云端注册过了。请直接点「登录」；忘记密码可以点「忘记密码」用邮箱重设。')
+      if (/password should be|password.*least|weak password/i.test(m)) throw new Error('密码不符合要求：至少 8 位，且同时包含字母和数字。')
+      throw e
+    }
     const acc: Account = { id: 'cloud:' + r.userId, email, nickname, mode: 'cloud', accessToken: r.accessToken ?? undefined, refreshToken: r.refreshToken ?? undefined, tokenExpiresAt: r.accessToken && r.expiresIn ? Date.now() + r.expiresIn * 1000 : undefined, emailVerified: !r.needsEmailConfirm, createdAt: Date.now(), lastLoginAt: r.needsEmailConfirm ? 0 : Date.now() }
     const all = loadAll().filter((a) => a.id !== acc.id)
     saveAll([acc, ...all])
@@ -131,7 +137,13 @@ export async function signIn(input: { email: string; password: string }): Promis
   const email = input.email.trim().toLowerCase()
   if (!isValidEmail(email)) throw new Error('邮箱格式不正确')
   if (cloudConfigured()) {
-    const r = await cloudSignIn(email, input.password)
+    let r: Awaited<ReturnType<typeof cloudSignIn>>
+    try { r = await cloudSignIn(email, input.password) } catch (e) {
+      const m = e instanceof Error ? e.message : ''
+      if (/invalid login credentials|invalid_credentials/i.test(m)) throw new Error('邮箱或密码不正确。请检查密码大小写和空格；忘记密码可点「忘记密码」用邮箱重设，或换一个邮箱重新注册。')
+      if (/email not confirmed|email_not_confirmed/i.test(m)) throw new Error('这个邮箱还没验证：请到邮箱点确认链接后再回来登录。')
+      throw e
+    }
     const existing = loadAll().find((a) => a.id === 'cloud:' + r.userId)
     const acc: Account = { id: 'cloud:' + r.userId, email, nickname: existing?.nickname ?? email.split('@')[0], mode: 'cloud', accessToken: r.accessToken ?? undefined, refreshToken: r.refreshToken ?? existing?.refreshToken, tokenExpiresAt: r.expiresIn ? Date.now() + r.expiresIn * 1000 : undefined, emailVerified: true, createdAt: existing?.createdAt ?? Date.now(), lastLoginAt: Date.now() }
     saveAll([acc, ...loadAll().filter((a) => a.id !== acc.id)])

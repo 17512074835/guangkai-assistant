@@ -50,8 +50,14 @@ with sync_playwright() as p:
     # C1 未配置
     pa.evaluate("location.hash = '#/me/sync'"); pa.wait_for_timeout(1800)
     body = pa.locator("body").inner_text()
-    step("C1 未配置云端时同步页明确显示未配置、按钮禁用", "云端服务未配置" in body and pa.locator("button", has_text="立即同步").is_disabled(), body[:120].replace("\n", " "))
-    step("C1 同步页显示自动同步状态为未配置", "自动同步：未配置后端" in body)
+    # v1.4.2 起本地 dist 可能已带构建期 Supabase 环境变量（来源构建环境变量）→ 两种状态都算正常
+    _build_configured = ("来源：构建环境变量" in body) or ("云端已配置" in body)
+    if _build_configured:
+        step("C1 构建期已配置云端（本机未登录）：按钮禁用并提示登录", "未登录云端账号" in body and pa.locator("button", has_text="立即同步").is_disabled(), body[:120].replace("\n", " "))
+        step("C1 同步页显示自动同步状态（未登录时提示登录后开启）", "自动同步：" in body)
+    else:
+        step("C1 未配置云端时同步页明确显示未配置、按钮禁用", "云端服务未配置" in body and pa.locator("button", has_text="立即同步").is_disabled(), body[:120].replace("\n", " "))
+        step("C1 同步页显示自动同步状态为未配置", "自动同步：未配置后端" in body)
 
     # C2 本机配置
     pa.get_by_role("button", name="填写 / 修改云端配置").click(); pa.wait_for_timeout(600)
@@ -82,7 +88,11 @@ with sync_playwright() as p:
     pa.evaluate("location.hash = '#/learn/practice'"); pa.wait_for_timeout(1200)
     # 走首屏：首页开始刷题直达
     pa.evaluate("location.hash = '#/home'"); pa.wait_for_timeout(1500)
-    pa.locator(".home-go-btn").click()
+    pa.locator(".home-go-btn").click(); pa.wait_for_timeout(1500)
+    for _ in range(10):
+        c = pa.locator(".subj-card:not(.empty)").first
+        if c.count(): c.click(); break
+        pa.wait_for_timeout(400)
     for _ in range(25):
         pa.wait_for_timeout(400)
         if pa.locator(".q-card").count() >= 1: break
@@ -111,7 +121,11 @@ with sync_playwright() as p:
 
     # C6 设备 A 再答一题（新的答题记录）为跨设备合并做准备
     pa.evaluate("location.hash = '#/home'"); pa.wait_for_timeout(1200)
-    pa.locator(".home-go-btn").click()
+    pa.locator(".home-go-btn").click(); pa.wait_for_timeout(1500)
+    for _ in range(10):
+        c = pa.locator(".subj-card:not(.empty)").first
+        if c.count(): c.click(); break
+        pa.wait_for_timeout(400)
     for _ in range(25):
         pa.wait_for_timeout(400)
         if pa.locator(".q-card").count() >= 1: break
@@ -181,7 +195,11 @@ with sync_playwright() as p:
     step("C5 设备 B 合并后拿到设备 A 的答题记录", all(x in b_hist for x in a_hist), f"A={len(a_hist)} B={len(b_hist)}")
     # C6 设备 B 新增一条答题记录并同步；设备 A 再同步应看到
     pb.evaluate("location.hash = '#/home'"); pb.wait_for_timeout(1300)
-    pb.locator(".home-go-btn").click()
+    pb.locator(".home-go-btn").click(); pb.wait_for_timeout(1500)
+    for _ in range(10):
+        c = pb.locator(".subj-card:not(.empty)").first
+        if c.count(): c.click(); break
+        pb.wait_for_timeout(400)
     for _ in range(25):
         pb.wait_for_timeout(400)
         if pb.locator(".q-card").count() >= 1: break

@@ -298,17 +298,33 @@ export function shuffle<T>(arr: T[]): T[] {
  * - normal：随机抽 50 题（不足 50 则全部），无重复；
  * - wrong：只从该课程未掌握的错题中随机抽 50 题（不足则全部）。
  */
+/** v1.4.2：题库固定顺序（按录入时间、再按 id）——顺序刷题用，不再随机打乱 */
+export function compareQuestionOrder(a: { createdAt: number; id: string }, b: { createdAt: number; id: string }): number {
+  const d = (a.createdAt ?? 0) - (b.createdAt ?? 0)
+  if (d !== 0) return d
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+}
+
+/**
+ * v1.4.2：按科目顺序刷题（不再随机抽题）。
+ *  - 普通刷题：按题库顺序（录入时间 → id）出题；先出这门课「还没做过」的题，没做过的出完了再按原顺序接着出做过的题（一轮接着一轮覆盖全题库）。
+ *  - 错题复习：只出本课待复习错题，同样按题库顺序。
+ *  - 永远只从传入的 courseId（这一门科目）里出题，不混其它科目。
+ */
 export async function startRound(courseId: string, mode: 'normal' | 'wrong' = 'normal'): Promise<{ round: Round; poolSize: number }> {
   const all = (await db.questions.where('courseId').equals(courseId).toArray()).filter((q) => !isBlockedQuality(q.qualityStatus) && !(q.qualityStatus ? false : looksStructurallyBroken(q)))
   let pool: Question[]
   if (mode === 'wrong') {
     const wrongs = await db.wrongQuestions.where('courseId').equals(courseId).filter((w) => !w.mastered).toArray()
     const ids = new Set(wrongs.map((w) => w.questionId))
-    pool = all.filter((q) => ids.has(q.id))
+    pool = all.filter((q) => ids.has(q.id)).sort(compareQuestionOrder)
   } else {
-    pool = all
+    const ordered = [...all].sort(compareQuestionOrder)
+    // 已经做过的题（任意轮次/考试/挑战的作答都算）排到后面：本轮先把没做过的题按顺序刷完
+    const answered = new Set((await db.answerHistory.where('courseId').equals(courseId).toArray()).map((a) => a.questionId))
+    pool = [...ordered.filter((q) => !answered.has(q.id)), ...ordered.filter((q) => answered.has(q.id))]
   }
-  const picked = shuffle(pool).slice(0, ROUND_SIZE)
+  const picked = pool.slice(0, ROUND_SIZE)
   const round: Round = {
     id: newId('round'),
     courseId,

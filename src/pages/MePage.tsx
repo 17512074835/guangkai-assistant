@@ -418,7 +418,7 @@ export function MePage({
             <div className="list-row" key={r.id}>
               <span className="icon-badge purple"><Clock size={17} /></span>
               <div className="grow">
-                <div className="title">{courseName(r.courseId)} · {r.mode === 'wrong' ? '错题练习' : '随机刷题'}</div>
+                <div className="title">{courseName(r.courseId)} · {r.mode === 'wrong' ? '错题练习' : '顺序刷题'}</div>
                 <div className="sub">{new Date(r.startedAt).toLocaleString('zh-CN')} · 抽了 {r.questionIds.length} 题 · {r.status === 'finished' ? '已完成' : '进行中'}</div>
               </div>
             </div>

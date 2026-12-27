@@ -36,17 +36,18 @@ with sync_playwright() as p:
     pg.reload(wait_until="domcontentloaded"); pg.wait_for_timeout(3000)
     step("选择本地模式后刷新直接进入首页（不再显示欢迎页）", pg.locator(".home-focus").count() == 1 and pg.locator(".welcome-page").count() == 0)
 
-    # 2) 本地模式全部原功能可用：刷题（v1.4.0 首页「开始刷题」直达：直接开一轮，不再停在选课页）
-    pg.locator(".home-go-btn").click()
+    # 2) 本地模式全部原功能可用：刷题（v1.4.2 起：首页「开始刷题」进选科目页 → 点科目卡片直接开刷）
+    pg.locator(".home-go-btn").click(); pg.wait_for_timeout(1500)
+    picked = False
+    for _nm in ["经济法基础", "电子商务概论", "市场营销", "形势与政策"]:
+        _c = pg.locator(".subj-card", has_text=_nm).first
+        if _c.count() and _c.is_enabled():
+            _c.click(); picked = True; break
     direct = False
-    for _ in range(20):
+    for _ in range(25):
         pg.wait_for_timeout(400)
         if pg.locator(".q-card").count() >= 1: direct = True; break
-    step("本地模式首页「开始刷题」直达答题（v1.4.0）", direct, pg.url.split("#")[-1][:60] + (" | " + pg.locator("h1").first.inner_text() if pg.locator("h1").count() else ""))
-    # 兼容：若直达失败则走选课页
-    if not direct and pg.locator("#pick-course").count() == 1:
-        pg.select_option("#pick-course", label=pg.locator("#pick-course option", has_text="电子商务概论").inner_text())
-        pg.locator(".page button.btn-primary", has_text="开始刷题").click(); pg.wait_for_timeout(1300)
+    step("本地模式首页「开始刷题」选科目后直达答题（v1.4.2）", picked and direct, pg.url.split("#")[-1][:60] + (" | " + pg.locator("h1").first.inner_text() if pg.locator("h1").count() else ""))
     step("进入答题界面（题号/选项）", pg.locator(".q-card").count() == 1 and (pg.locator(".option").count() > 0 or pg.locator("textarea").count() > 0))
     # 若首题不是选择题，翻页找一道
     for _ in range(8):

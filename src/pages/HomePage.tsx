@@ -101,14 +101,9 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
     } catch (e) { notify(e instanceof Error ? e.message : '签到失败') } finally { setBusy(false) }
   }
 
-  // v1.4.0：首页入口直达——开始刷题直接用记住的课程或第一门有题的课程开一轮，不再停在选课页
+  // v1.4.2：开始刷题改为「先选科目」——进题库练习页选一门科目（指定科目顺序刷题，不再随机抽题）
   const startPractice = () => {
-    let remembered: string | null = null
-    try { remembered = sessionStorage.getItem('gk-last-course') } catch { remembered = null }
-    const valid = (id: string | null | undefined) => !!id && (courses ?? []).some((c) => c.id === id) && (qCountByCourse.get(id!) ?? 0) > 0
-    const pick = valid(remembered) ? remembered! : (courses ?? []).find((c) => (qCountByCourse.get(c.id) ?? 0) > 0)?.id
-    if (pick) navigate('learn/practice', { courseId: pick, auto: '1' })
-    else navigate('learn/practice')
+    navigate('learn/practice')
   }
   // 常用功能入口直达：刷题直接开轮、复习/薄弱/考试进入时带课程，避免落在选择页
   const openQuick = (a: { id: string; path: string }) => {
@@ -197,7 +192,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
       <div className="home-main-actions">
         <button className="home-action primary" onClick={() => startPractice()}>
           <span className="ha-ic"><Sparkles size={20} /></span>
-          <span className="ha-text"><b>开始刷题</b><small>随机 50 题 · 即时判分</small></span>
+          <span className="ha-text"><b>开始刷题</b><small>选科目 · 顺序刷 · 即时判分</small></span>
           <ChevronRight size={18} className="ha-chev" />
         </button>
         <div className="home-action-grid">
@@ -345,7 +340,7 @@ export function HomePage({ go, prefs, notify }: HomeProps) {
             {(recentRounds?.length ? recentRounds : []).slice(0, 3).map((r) => (
               <button key={r.id} className="home-recent-row" onClick={() => go('answer', r.courseId)}>
                 <span className="hr-dot" />
-                <span className="grow"><b>{nameOf(r.courseId)}</b><small>{r.mode === 'wrong' ? '错题练习' : '随机刷题'} · {r.questionIds.length} 题 · {r.status === 'finished' ? '已完成' : '进行中'}</small></span>
+                <span className="grow"><b>{nameOf(r.courseId)}</b><small>{r.mode === 'wrong' ? '错题练习' : '顺序刷题'} · {r.questionIds.length} 题 · {r.status === 'finished' ? '已完成' : '进行中'}</small></span>
                 <span className="hr-time">{new Date(r.startedAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}</span>
               </button>
             ))}

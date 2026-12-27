@@ -52,14 +52,21 @@ with sync_playwright() as p:
     log = pg.locator("body").inner_text()
     step("R6 更新日志页按版本逐条列（含 v1.4.0 与旧版本）", "v1.4.0" in log and "v1.2.4" in log and "返回不再闪屏" in log, log[:120].replace("\n", " "))
 
-    # R2 首页开始刷题直达
+    # R2 首页开始刷题 → v1.4.2：先进选科目页（点科目卡片后直达答题）
     pg.evaluate("location.hash = '#/home'"); pg.wait_for_timeout(1500)
-    pg.locator(".home-go-btn").click()
-    direct = False
+    pg.locator(".home-go-btn").click(); pg.wait_for_timeout(1500)
+    direct = pg.locator(".subj-card").count() >= 10
+    step("R2 首页「开始刷题」先进入选科目页（v1.4.2）", direct, pg.url.split("#")[-1][:60])
+    _picked = False
+    for _nm in ["经济法基础", "电子商务概论", "市场营销", "形势与政策"]:
+        _c = pg.locator(".subj-card", has_text=_nm).first
+        if _c.count() and _c.is_enabled():
+            _c.click(); _picked = True; break
+    okd = False
     for _ in range(25):
         pg.wait_for_timeout(400)
-        if pg.locator(".q-card").count() >= 1: direct = True; break
-    step("R2 首页「开始刷题」直达答题（不经过选课页）", direct, pg.url.split("#")[-1][:60])
+        if pg.locator(".q-card").count() >= 1: okd = True; break
+    step("R2 点科目卡片后直达答题", okd, pg.url.split("#")[-1][:60])
 
     # R1 返回不闪屏：前进时动画存在，返回后 dir-back 关闭动画
     fwd_anim = pg.evaluate("getComputedStyle(document.querySelector('.page')).animationName")

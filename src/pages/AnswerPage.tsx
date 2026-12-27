@@ -14,8 +14,6 @@ import { classifyByCourse } from '../lib/courseTopics'
 
 interface Props {
   initialCourseId?: string | null
-  /** v1.4.0：首页「开始刷题」直达——带入课程并自动开一轮（不再停在选课页） */
-  autoStart?: boolean
   onCourseChange?: (id: string | null) => void
   /** 来自薄弱知识点分析的专项刷题请求 */
   kpRequest?: { courseId: string; knowledgePoint: string; seq: number } | null
@@ -30,7 +28,7 @@ function fmtTime(ms: number): string {
   return `${m}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function AnswerPage({ initialCourseId = null, autoStart = false, onCourseChange, kpRequest = null, onKpHandled, onStartExam }: Props) {
+export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest = null, onKpHandled, onStartExam }: Props) {
   const [courseId, setCourseId] = useState<string | null>(initialCourseId ?? (() => { try { return sessionStorage.getItem('gk-last-course') } catch { return null } })())
   const [round, setRound] = useState<Round | null>(null)
   const [idx, setIdx] = useState(0)
@@ -62,26 +60,12 @@ export function AnswerPage({ initialCourseId = null, autoStart = false, onCourse
 
   const course = (courses ?? []).find((c) => c.id === courseId) ?? null
 
-  // v1.4.0 首页「开始刷题」直达：路由带 auto=1 且课程有题时自动开一轮（只触发一次；专项/关卡/单题请求优先）
-  const autoRef = useRef(false)
-  useEffect(() => {
-    if (!autoStart || autoRef.current) return
-    if (!initialCourseId) return
-    if (['gk-kp-request', 'gk-adv-level', 'gk-single-question'].some((k) => sessionStorage.getItem(k))) return
-    if ((allQuestions ?? []).length === 0) return
-    const has = (allQuestions ?? []).some((q) => q.courseId === initialCourseId)
-    if (!has) { setStartError('这门课还没有题目，请先到课程详情里添加或导入题目。'); return }
-    autoRef.current = true
-    void begin('normal')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, initialCourseId, allQuestions])
-
-  const begin = async (m: 'normal' | 'wrong' = 'normal') => {
-    if (!courseId || starting) return
+  const begin = async (m: 'normal' | 'wrong' = 'normal', cid: string | null = courseId) => {
+    if (!cid || starting) return
     setStartError('')
     setStarting(true)
     try {
-      const { round: r, poolSize } = await startRound(courseId, m)
+      const { round: r, poolSize } = await startRound(cid, m)
       if (r.questionIds.length === 0) {
         setStartError(m === 'wrong' ? '这门课目前没有待复习的错题。' : '这门课还没有题目，请先到课程详情里添加或导入题目。')
         return
@@ -257,19 +241,45 @@ export function AnswerPage({ initialCourseId = null, autoStart = false, onCourse
       />
     )
   }
-  // ---------- 选择课程 ----------
+  // ---------- 选科目（v1.4.2：指定科目顺序刷题，不再随机） ----------
+  const startWith = (cid: string, m: 'normal' | 'wrong' = 'normal') => {
+    setCourseId(cid)
+    onCourseChange?.(cid)
+    void begin(m, cid)
+  }
   return (
     <div className="page">
       <div className="page-header">
         <div>
           <h1>开始刷题</h1>
-          <p className="subtitle">每轮从所选课程题库随机抽取 {ROUND_SIZE} 题</p>
+          <p className="subtitle">选一门科目，按题库顺序一题一题刷（不再随机抽题）</p>
         </div>
       </div>
 
       <div className="card">
-        <label htmlFor="pick-course" style={{ fontWeight: 600, fontSize: 15 }}>选择课程</label>
-        <p className="permission-hint" style={{ marginBottom: 8 }}>只从所选课程的题库抽题，不会混入其他课程</p>
+        <div className="section-title" style={{ margin: '0 0 6px' }}><span>点一下科目，直接从这门课开始</span></div>
+        <p className="permission-hint" style={{ marginBottom: 10 }}>只出这一门科目的题，不会混入其它科目。先出没做过的题（按题库原顺序），这一轮的 {ROUND_SIZE} 题做完再点「下一轮」接着往后刷。</p>
+        <div className="subj-grid">
+          {(courses ?? []).map((c) => {
+            const n = counts.total.get(c.id) ?? 0
+            return (
+              <button
+                key={c.id}
+                className={`subj-card ${courseId === c.id ? 'active' : ''} ${n === 0 ? 'empty' : ''}`}
+                disabled={starting || n === 0}
+                onClick={() => startWith(c.id)}
+                title={n === 0 ? '这门课还没有题目' : `从「${c.name}」开始顺序刷题`}
+              >
+                <span className="subj-name">{c.name}</span>
+                <span className="subj-meta">{n === 0 ? '暂无题目' : `${n} 题`}{counts.wrongPending.get(c.id) ? ` · 错题 ${counts.wrongPending.get(c.id)}` : ''}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 12 }}>
+        <label htmlFor="pick-course" style={{ fontWeight: 600, fontSize: 15 }}>或者在下拉里选科目</label>
         <select
           id="pick-course"
           className="input"
@@ -277,11 +287,11 @@ export function AnswerPage({ initialCourseId = null, autoStart = false, onCourse
           onChange={(e) => {
             const v = e.target.value || null
             setCourseId(v)
-            onCourseChange?.(v)
+            if (v) onCourseChange?.(v)
             setStartError('')
           }}
         >
-          <option value="">请选择课程</option>
+          <option value="">请选择科目</option>
           {(courses ?? []).map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}（{counts.total.get(c.id) ?? 0} 题）
@@ -290,9 +300,26 @@ export function AnswerPage({ initialCourseId = null, autoStart = false, onCourse
         </select>
         {course && (
           <p className="permission-hint">
-            「{course.name}」共 {counts.total.get(course.id) ?? 0} 道题。开始后将随机打乱并抽取 {Math.min(ROUND_SIZE, counts.total.get(course.id) ?? 0)} 道；中途退出已作答记录会保留。
+            「{course.name}」共 {counts.total.get(course.id) ?? 0} 道题。按题库顺序出题：先出这门课还没做过的题，没做过的出完再按顺序出做过的题；本轮 {Math.min(ROUND_SIZE, counts.total.get(course.id) ?? 0)} 题。
           </p>
         )}
+        <div className="sheet-actions" style={{ marginTop: 12, flexWrap: 'wrap' }}>
+          <button className="btn btn-primary" disabled={!courseId || starting} onClick={() => begin('normal')}>
+            <Play size={17} /> {starting ? '准备中…' : '开始刷题'}
+          </button>
+          <button
+            className="btn btn-secondary"
+            disabled={!courseId || starting || (counts.wrongPending.get(courseId) ?? 0) === 0}
+            onClick={() => begin('wrong')}
+          >
+            <Flag size={17} /> 刷本课错题（{courseId ? counts.wrongPending.get(courseId) ?? 0 : 0}）
+          </button>
+          {onStartExam && (
+            <button className="btn btn-secondary" disabled={!courseId} onClick={() => onStartExam(courseId)}>
+              <ListChecks size={17} /> 本课模拟考试
+            </button>
+          )}
+        </div>
       </div>
 
       {startError && (
@@ -300,30 +327,6 @@ export function AnswerPage({ initialCourseId = null, autoStart = false, onCourse
           {startError}
         </div>
       )}
-
-      {course && (counts.total.get(course.id) ?? 0) < ROUND_SIZE && (counts.total.get(course.id) ?? 0) > 0 && (
-        <p className="permission-hint" style={{ margin: '10px 4px 0' }}>
-          提示：该课程题库不足 {ROUND_SIZE} 题，本轮会抽取全部 {counts.total.get(course.id)} 题。
-        </p>
-      )}
-
-      <div className="sheet-actions" style={{ marginTop: 16, flexWrap: 'wrap' }}>
-        <button className="btn btn-primary" disabled={!courseId || starting} onClick={() => begin('normal')}>
-          <Play size={17} /> {starting ? '准备中…' : '开始刷题'}
-        </button>
-        <button
-          className="btn btn-secondary"
-          disabled={!courseId || starting || (counts.wrongPending.get(courseId) ?? 0) === 0}
-          onClick={() => begin('wrong')}
-        >
-          <Flag size={17} /> 刷本课错题（{courseId ? counts.wrongPending.get(courseId) ?? 0 : 0}）
-        </button>
-        {onStartExam && (
-          <button className="btn btn-secondary" disabled={!courseId} onClick={() => onStartExam(courseId)}>
-            <ListChecks size={17} /> 本课模拟考试
-          </button>
-        )}
-      </div>
 
       {(courses ?? []).length === 0 && (
         <div className="card mt-12">
@@ -566,7 +569,7 @@ function RoundView({
       {notice && <p className="permission-hint" style={{ marginTop: 6 }}>{notice}</p>}
 
       <div className="sheet-sub" style={{ margin: '10px 2px 0', fontSize: 15, fontWeight: 700, color: 'var(--text)', letterSpacing: 0 }}>
-        {round.mode === 'wrong' ? '错题模式' : '随机抽题'} · 已答 {doneCount} · 正确 {correctCount}
+        {round.mode === 'wrong' ? '错题模式' : '顺序刷题'} · 已答 {doneCount} · 正确 {correctCount}
       </div>
 
       <div className="q-card" style={{ marginTop: 12, display: paused ? 'none' : undefined }}>
@@ -779,7 +782,7 @@ function RoundSummary({ round, onRestart, onExit }: { round: Round; onRestart: (
       <div className="sheet-actions" style={{ marginTop: 14 }}>
         <button className="btn btn-secondary" onClick={onExit}>退出本轮</button>
         <button className="btn btn-primary" onClick={onRestart}>
-          <RotateCcw size={16} /> 重新开始
+          <RotateCcw size={16} /> 下一轮
         </button>
       </div>
     </div>

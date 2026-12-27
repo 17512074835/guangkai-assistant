@@ -313,7 +313,7 @@ function PageOutlet({ route, path, params, notify, go: goFn, dark, setDark, pref
     // ===== 学习 =====
     case 'learn/courses': return <CoursesPage onOpen={(id) => navigate('learn/course', { courseId: id })} notify={notify} />
     case 'learn/course': return <CourseDetailPage courseId={courseId} onBack={() => back('learn/courses')} notify={notify} onWeakAnalysis={(id) => navigate('grow/weak', { courseId: id })} />
-    case 'learn/practice': return <AnswerPage initialCourseId={courseId || null} autoStart={params.auto === '1'} key={route.key} onStartExam={(cid) => navigate('learn/exam', cid ? { courseId: cid } : {})} onCourseChange={(cid) => { if (cid) sessionStorage.setItem('gk-last-course', cid) }} />
+    case 'learn/practice': return <AnswerPage initialCourseId={courseId || null} key={route.key} onStartExam={(cid) => navigate('learn/exam', cid ? { courseId: cid } : {})} onCourseChange={(cid) => { if (cid) sessionStorage.setItem('gk-last-course', cid) }} />
     case 'learn/wrong': return <WrongBookPage go={goFn} />
     case 'learn/exam': return <ExamPage initialCourseId={courseId || null} />
     case 'learn/quality': return <QualityPages sub="home" go={goFn} notify={notify} />

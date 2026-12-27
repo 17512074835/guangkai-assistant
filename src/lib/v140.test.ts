@@ -30,11 +30,13 @@ import weakSrc from '../pages/WeakAnalysisPage.tsx?raw'
 const indexHtml = readFileSync(fileURLToPath(new URL('../../index.html', import.meta.url)), 'utf8')
 
 describe('v1.4.0 入口直达', () => {
-  it('首页开始刷题带 auto=1；AnswerPage 根据 autoStart 自动开一轮', () => {
-    expect(homeSrc).toContain("navigate('learn/practice', { courseId: pick, auto: '1' })")
-    expect(appSrc).toContain("autoStart={params.auto === '1'}")
-    expect(answerSrc).toContain('autoStart')
-    expect(answerSrc).toContain("void begin('normal')")
+  it('v1.4.2：首页开始刷题进选科目页（不再自动开随机轮）；AnswerPage 提供科目卡片点选', () => {
+    expect(homeSrc).toContain("navigate('learn/practice')")
+    expect(homeSrc).not.toContain("auto: '1'")
+    expect(appSrc).not.toContain('autoStart={params.auto')
+    expect(answerSrc).not.toContain('autoStart')
+    expect(answerSrc).toContain('subj-grid')
+    expect(answerSrc).toContain('startWith')
   })
   it('首页消息直达消息中心、题目搜索直达 learn/search、宝箱直达 adventure/chest', () => {
     expect(homeSrc).toContain("navigate('me/messages')")
@@ -125,11 +127,11 @@ describe('v1.4.0 更新日志单入口', () => {
     expect(meSubSrc).toContain('export function ChangelogPage')
   })
   it('CHANGELOG 版本倒序（最新在前），最新为当前版本', () => {
-    expect(CHANGELOG[0].version).toBe('1.4.1')
+    expect(CHANGELOG[0].version).toBe('1.4.2')
     const vs = CHANGELOG.map((c) => c.version)
     expect(vs.length).toBeGreaterThanOrEqual(8)
     expect(vs).toContain('1.4.0')
-    expect(vs[0]).toBe('1.4.1')
+    expect(vs[0]).toBe('1.4.2')
     expect(new Set(vs).size).toBe(vs.length)
     for (const c of CHANGELOG) expect(c.items.length).toBeGreaterThan(0)
   })

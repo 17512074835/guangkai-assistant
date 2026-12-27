@@ -110,7 +110,11 @@ with sync_playwright() as p:
     step("R4 两台设备题目数一致（3164 题已跨设备同步）", ca['questions'] == 3164 and cb['questions'] == 3164 and cb['courses'] == ca['courses'], f"A={ca} B={cb}")
     # R5 第二台设备新增一条答题记录（直接 DB 层太 hack；用 UI 作答一题）
     pb.evaluate("location.hash = '#/home'"); pb.wait_for_timeout(1500)
-    pb.locator(".home-go-btn").click()
+    pb.locator(".home-go-btn").click(); pb.wait_for_timeout(1500)
+    for _ in range(10):
+        c = pb.locator(".subj-card:not(.empty)").first
+        if c.count(): c.click(); break
+        pb.wait_for_timeout(400)
     for _ in range(25):
         pb.wait_for_timeout(400)
         if pb.locator(".q-card").count() >= 1: break

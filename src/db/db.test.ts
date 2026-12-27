@@ -93,12 +93,32 @@ describe('随机抽题', () => {
     expect(qs.every((q) => q && q.courseId === a.id)).toBe(true)
   })
 
-  it('每轮重新随机：两次抽取顺序/集合通常不同', async () => {
+  it('v1.4.2 顺序刷题：按题库顺序（录入时间 → id）出题，两轮同样顺序（不再随机）', async () => {
     const a = await addCourse({ name: '课程A' })
     for (let i = 1; i <= 80; i++) await mkQ(a.id, i)
     const r1 = (await startRound(a.id)).round.questionIds
     const r2 = (await startRound(a.id)).round.questionIds
-    expect(r1.join(',')).not.toBe(r2.join(','))
+    expect(r1).toEqual(r2)
+    const qs = await appDb.questions.bulkGet(r1)
+    const order = (qs as any[]).map((q) => q.createdAt)
+    expect([...order].sort((x, y) => x - y)).toEqual(order)
+  })
+  it('v1.4.2 顺序刷题：做过的题排到后面，下一次从没做过的题开始（一轮轮往后推，覆盖全题库）', async () => {
+    const a = await addCourse({ name: '课程A' })
+    for (let i = 1; i <= 80; i++) await mkQ(a.id, i)
+    const first = await startRound(a.id)
+    expect(first.round.questionIds).toHaveLength(ROUND_SIZE)
+    // 把第一轮的前 10 题都答了
+    for (const qid of first.round.questionIds.slice(0, 10)) {
+      await submitAnswer({ courseId: a.id, questionId: qid, userAnswer: 'A' })
+    }
+    const second = await startRound(a.id)
+    // 第二轮不应再出现刚做过的那 10 题
+    for (const qid of first.round.questionIds.slice(0, 10)) expect(second.round.questionIds).not.toContain(qid)
+    // 第二轮出的是原顺序里第 51..80 题 + 还没做的剩余？实际上是 80 题中有 10 题做过：未做过的是 70 题里排前 50
+    const qs2 = await appDb.questions.bulkGet(second.round.questionIds) as any[]
+    expect(qs2.every((q) => q.courseId === a.id)).toBe(true)
+    expect(new Set(second.round.questionIds).size).toBe(50)
   })
 })
 

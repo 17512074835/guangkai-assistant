@@ -34,7 +34,7 @@ export function LearnHub() {
     },
     {
       key: 'practice', title: '题库练习', icon: <Sparkles size={16} />, items: [
-        { icon: <Sparkles size={17} />, title: '随机刷题', desc: '每轮最多 50 题 · 即时判分，支持按课程', path: 'learn/practice' },
+        { icon: <Sparkles size={17} />, title: '按科目刷题', desc: '选一门科目按顺序刷 · 每轮最多 50 题 · 即时判分', path: 'learn/practice' },
         { icon: <Search size={17} />, title: '按知识点 / 专项练习', desc: '在薄弱知识点里按知识点抽题', path: 'grow/weak' },
       ],
     },

@@ -28,7 +28,7 @@ export const NAV_PAGES: NavLeaf[] = [
   { path: 'learn', title: '学习', primary: 'learn', parent: null, icon: 'BookOpen', desc: '课程、刷题、错题、考试、复习、题库与核查' },
   { path: 'learn/courses', title: '课程中心', primary: 'learn', parent: 'learn', icon: 'Library', desc: '全部课程、课程详情、课程题库与学习进度' },
   { path: 'learn/course', title: '课程详情', primary: 'learn', parent: 'learn/courses', icon: 'BookMarked', desc: '课程题库、题目编辑、导入与薄弱分析' },
-  { path: 'learn/practice', title: '题库练习', primary: 'learn', parent: 'learn', icon: 'Sparkles', desc: '随机刷题、按课程/题型刷题、专项练习' },
+  { path: 'learn/practice', title: '题库练习', primary: 'learn', parent: 'learn', icon: 'Sparkles', desc: '按科目顺序刷题、专项练习' },
   { path: 'learn/wrong', title: '错题本', primary: 'learn', parent: 'learn', icon: 'BookX', desc: '按课程查看、错误次数筛选、错题重做' },
   { path: 'learn/exam', title: '模拟考试', primary: 'learn', parent: 'learn', icon: 'ListChecks', desc: '考试设置、答题、结果与历史' },
   { path: 'learn/review', title: '智能复习', primary: 'learn', parent: 'learn', icon: 'Brain', desc: '今日复习、到期复习、薄弱题目、复习计划' },
@@ -126,7 +126,7 @@ export const DEFAULT_ROUTE = 'home'
 
 /** 首页常用功能可选项 */
 export const QUICK_ACTIONS: { id: string; label: string; path: string; icon: string; desc: string }[] = [
-  { id: 'practice', label: '开始刷题', path: 'learn/practice', icon: 'Sparkles', desc: '随机抽题 · 即时判分' },
+  { id: 'practice', label: '开始刷题', path: 'learn/practice', icon: 'Sparkles', desc: '选科目 · 顺序刷题 · 即时判分' },
   { id: 'courses', label: '课程中心', path: 'learn/courses', icon: 'Library', desc: '全部课程与题库' },
   { id: 'wrong', label: '错题本', path: 'learn/wrong', icon: 'BookX', desc: '错题复习与重做' },
   { id: 'exam', label: '模拟考试', path: 'learn/exam', icon: 'ListChecks', desc: '限时模拟考试' },

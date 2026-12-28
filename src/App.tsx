@@ -217,6 +217,16 @@ export default function App() {
     const run = async () => {
       try {
         const h = window.location.hash || ''
+        // v1.4.4：邮件链接失效（过期/用过）时 Supabase 会回跳 #error=access_denied&error_code=otp_expired…：提示用户重发，而不是默默当成首页
+        const { authErrorHashMessage } = await import('./lib/router')
+        const errMsg = authErrorHashMessage(h)
+        if (errMsg) {
+          notify(errMsg)
+          try { sessionStorage.setItem('gk-auth-error', errMsg) } catch { /* ignore */ }
+          try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/me/account') } catch { /* ignore */ }
+          navigate('me/account')
+          return
+        }
         if (!/[#&](access_token|refresh_token)=/.test(h)) return
         const p = new URLSearchParams(h.replace(/^#\/?/, ''))
         const access = p.get('access_token'); const refresh = p.get('refresh_token')

@@ -1,2 +1,2 @@
 /** 应用版本号（package.json / 界面 / README 统一） */
-export const APP_VERSION = '1.4.3'
+export const APP_VERSION = '1.4.4'

@@ -183,10 +183,17 @@ export async function cloudSignOut(accessToken: string): Promise<void> {
   try { await req('/auth/v1/logout', { method: 'POST' }, cfg, accessToken) } catch { /* 本地仍会退出 */ }
 }
 
-export async function cloudRecover(email: string): Promise<void> {
+export async function cloudRecover(email: string, redirectTo?: string): Promise<void> {
   const cfg = cloudConfig()
   if (!cfg) throw new Error('云端服务未配置')
-  await req('/auth/v1/recover', { method: 'POST', body: JSON.stringify({ email }) }, cfg)
+  // v1.4.4：显式带上回跳地址（站点根 + BASE_URL），避免邮件链接回到裸域名/被 Site URL 改掉
+  const fallback = typeof location !== 'undefined'
+    ? `${location.origin}${import.meta.env.BASE_URL || '/'}`
+    : undefined
+  const target = (redirectTo || fallback || '').trim()
+  const body: Record<string, string> = { email }
+  if (target && /^https?:\/\//.test(target)) body.redirect_to = target
+  await req('/auth/v1/recover', { method: 'POST', body: JSON.stringify(body) }, cfg)
 }
 
 export async function cloudUpdatePassword(accessToken: string, newPassword: string): Promise<void> {

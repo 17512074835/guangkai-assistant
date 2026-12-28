@@ -262,8 +262,8 @@ describe('v1.4.2 认证回跳 hash 保留 + 登录报错中文提示', () => {
   it('router 初始化与 startRouter 不会把认证回跳 hash 覆写为 #/home（否则邮件确认/找回密码链接失效）', async () => {
     const fs = await import('node:fs')
     const src = fs.readFileSync(new URL('./router.ts', import.meta.url), 'utf8')
-    expect(src).toContain('if (isAuthCallbackHash(window.location.hash)) return')
-    expect(src).toContain('if (!isAuthCallbackHash(window.location.hash)) {')
+    expect(src).toContain('isAuthCallbackHash(window.location.hash)')
+    expect(src).toContain('if (!isAuthCallbackHash(window.location.hash)')
     expect(src).toContain('window.history.replaceState({ gkKey: currentEntry().key }')
   })
   it('登录 401 invalid_credentials 转成中文可行动提示（含「忘记密码」指引），注册已存在提示去登录', async () => {
@@ -273,5 +273,28 @@ describe('v1.4.2 认证回跳 hash 保留 + 登录报错中文提示', () => {
     expect(auth).toContain('忘记密码')
     expect(auth).toContain('这个邮箱已经在云端注册过了')
     expect(auth).toContain('邮箱还没验证')
+  })
+})
+
+describe('v1.4.4 认证链接过期（otp_expired）提示', () => {
+  it('isAuthErrorHash / authErrorHashMessage：识别 #error=… 过期 hash 并给中文提示；普通路由不算', async () => {
+    const { isAuthErrorHash, authErrorHashMessage } = await import('./router')
+    const h = '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'
+    expect(isAuthErrorHash(h)).toBe(true)
+    expect(authErrorHashMessage(h)).toContain('已失效')
+    expect(authErrorHashMessage('#/home')).toBeNull()
+    expect(isAuthErrorHash('#/home')).toBe(false)
+    expect(isAuthErrorHash('#access_token=x')).toBe(false)
+  })
+  it('router 启动不会把 #error=… 认证错误 hash 覆写成路由（保留给 App 提示）', async () => {
+    const fs = await import('node:fs')
+    const src = fs.readFileSync(new URL('./router.ts', import.meta.url), 'utf8')
+    expect(src).toContain('isAuthErrorHash(window.location.hash)')
+  })
+  it('App 收到认证错误 hash 时提示并回到账号页', async () => {
+    const fs = await import('node:fs')
+    const src = fs.readFileSync(new URL('../App.tsx', import.meta.url), 'utf8')
+    expect(src).toContain('authErrorHashMessage')
+    expect(src).toContain("navigate('me/account')")
   })
 })

@@ -30,6 +30,25 @@ export function isAuthCallbackHash(hash: string): boolean {
   return /(?:^#|&)(access_token|refresh_token)=/.test(h)
 }
 
+/** v1.4.4：认证回跳失败 hash（#error=access_denied&error_code=otp_expired&error_description=…）也一样不是路由，要保留给 App 提示「链接已过期」 */
+export function isAuthErrorHash(hash: string): boolean {
+  const h = hash || ''
+  if (!h.startsWith('#') || h.startsWith('#/')) return false
+  return /(?:^#|&)error(_code|_description)?=/.test(h)
+}
+
+/** v1.4.4：解析认证错误 hash，返回可读中文提示（无错误返回 null） */
+export function authErrorHashMessage(hash: string): string | null {
+  if (!isAuthErrorHash(hash)) return null
+  const p = new URLSearchParams((hash || '').replace(/^#\/?/, ''))
+  const code = (p.get('error_code') || p.get('error') || '').toLowerCase()
+  const desc = p.get('error_description') || ''
+  if (code === 'otp_expired' || code === 'access_denied' || /expired|invalid/i.test(desc)) {
+    return '这个邮件链接已失效（可能过期或用过）。请回到「忘记密码」重新发送一封，或回登录页重新登录。'
+  }
+  return desc ? `登录链接打开失败：${desc}` : '登录链接打开失败，请回登录页重新操作。'
+}
+
 function parseHash(hash: string): RouteState | null {
   const h = (hash || '').replace(/^#\/?/, '')
   if (!h) return null
@@ -78,7 +97,7 @@ function loadPersisted(): RouterState | null {
 let state: RouterState = (() => {
   if (typeof window === 'undefined') return { entries: [{ path: 'home', params: {}, key: newId(), scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
   // v1.4.2：Supabase 邮件确认 / 找回密码回跳会把 #access_token=…&refresh_token=… 放在 hash 里——这不是路由，保留原样交给 App 处理（不能在这里被 parseHash 当成路径、被 replaceState 冲掉）
-  if (isAuthCallbackHash(window.location.hash)) return { entries: [{ path: 'home', params: {}, key: newId(), scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
+  if (isAuthCallbackHash(window.location.hash) || isAuthErrorHash(window.location.hash)) return { entries: [{ path: 'home', params: {}, key: newId(), scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
   const fromHash = parseHash(window.location.hash)
   if (fromHash) return { entries: [{ ...fromHash, scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
   return loadPersisted() ?? { entries: [{ path: 'home', params: {}, key: newId(), scroll: 0 }], index: 0, primary: {}, primaryScroll: {}, dir: 'replace' as NavDir }
@@ -116,7 +135,7 @@ export function startRouter(): void {
   if (started || typeof window === 'undefined') return
   started = true
   // v1.4.2：认证回跳 hash（邮件确认 / 找回密码）不能被改写成 #/home，保留给 App 读取 token
-  if (!isAuthCallbackHash(window.location.hash)) {
+  if (!isAuthCallbackHash(window.location.hash) && !isAuthErrorHash(window.location.hash)) {
     window.history.replaceState({ gkKey: currentEntry().key }, '', toHash(currentEntry().path, currentEntry().params))
   }
   window.addEventListener('popstate', (ev) => {

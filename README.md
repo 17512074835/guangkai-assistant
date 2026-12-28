@@ -1,4 +1,4 @@
-# 广开智能答题助手  v1.4.3
+# 广开智能答题助手  v1.4.4
 
 广东开放大学学习者的刷题 PWA：课程管理、独立题库、PDF 导入、随机刷题、错题本、模拟考试、答案核查、每日打卡与奖励、学习冒险乐园（宠物 / 宝箱 / 挑战赛 / 冒险地图 / AI 学习伙伴 / 年度报告）与备份恢复。
 
@@ -14,7 +14,7 @@
 - 云同步：合并引擎（`src/lib/sync.ts`）与 `cloud.ts` 保持现状；未配置 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` 时仍为本地账号模式，SyncPage 明确显示未配置与配置方法；配置后登录云端账号即可使用
 - 版本号 1.4.0（`src/version.ts`、`package.json`、`README`、关于页、iOS 工程 MARKETING_VERSION 1.4.0 / CURRENT_PROJECT_VERSION 140）；新增 `src/lib/v140.test.ts`（21 条）、`src/db/v140.test.ts`（9 条）、`testdata/_v140_e2e.py`（21 项）；题库 10 门 3164 题、题目 ID 与答案、学习记录未变
 
-## v1.4.3 错题 5 次掌握 + 选完自动下一题（2026-12-28）
+## v1.4.4 错题 5 次掌握 + 选完自动下一题（2026-12-28）
 
 - 错题规则改为「连续答对 5 次才移出待复习（mastered=true）」：`WrongQuestion.correctStreak` 记录连续答对次数，`correctCount` 记录累计答对；答错清零并 errorCount+1；错题本界面显示「连续答对 x/5」；模拟考试交卷/自评同样按 5 次累计；`reopenWrongQuestion` 把连续次数归零
 - 刷题自动下一题（默认开）：单选/判断题点击选项即提交，结果短暂展示 0.8 秒后自动跳到下一题；多选题保持「提交答案」按钮；简答/填空仍走自评；最后一题不自动跳
@@ -51,7 +51,7 @@ https://17512074835.github.io/guangkai-assistant/
 - iPhone / iPad：Safari 打开上面地址 → 分享 → 添加到主屏幕，之后像 App 一样全屏运行，离线可用。
 - 数据保存在本机 IndexedDB，可在「我的 → 导出全部数据」备份为 JSON。
 
-## iOS 个人安装版（Capacitor 6，现行 v1.4.3）
+## iOS 个人安装版（Capacitor 6，现行 v1.4.4）
 
 同一份 React + Vite 应用同时构建为：
 

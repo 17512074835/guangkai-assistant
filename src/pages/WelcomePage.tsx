@@ -1,5 +1,5 @@
 /** 欢迎页 + 登录/注册（v1.2）：首次打开显示；可登录、注册、直接本地模式 */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { LogIn, UserPlus, Smartphone, Loader2, X, Mail, Lock, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { db } from '../db'
@@ -31,6 +31,20 @@ export function WelcomePage({ onDone }: { onDone: () => void }) {
   const [nickname, setNickname] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [error, setError] = useState('')
+  // v1.4.4：邮件重置链接失效回跳时（#error=...otp_expired），直接打开「重置密码」并显示中文提示
+  useEffect(() => {
+    try {
+      const e = sessionStorage.getItem('gk-auth-error')
+      if (e) { sessionStorage.removeItem('gk-auth-error'); setMsg(e); setShowReset(true); return }
+      const h = window.location.hash || ''
+      if (/(?:^#|&)error_code=/.test(h) || /(?:^#|&)error=/.test(h)) {
+        import('../lib/router').then((m) => {
+          const m2 = m.authErrorHashMessage(h)
+          if (m2) { setMsg(m2); setShowReset(true) }
+        })
+      }
+    } catch { /* ignore */ }
+  }, [])
   const questions = useLiveQuery(() => db.questions.count(), [], 0)
   const courses = useLiveQuery(() => db.courses.count(), [], 0)
   const mode = authMode()
@@ -149,6 +163,7 @@ export function WelcomePage({ onDone }: { onDone: () => void }) {
         </div>
 
         {error && <div className="form-error" role="alert" style={{ marginBottom: 10 }}>{error}</div>}
+        {msg && <div className="auth-msg" role="status" style={{ marginBottom: 10 }}>{msg}</div>}
 
         <div className="welcome-actions">
           <button className="btn btn-primary btn-block welcome-btn" onClick={() => { setShowLogin(true); setMsg('') }}><LogIn size={18} /> 登录账号</button>

@@ -13,6 +13,7 @@
 import io, sys, json, time, requests
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 from playwright.sync_api import sync_playwright
+from _e2e_autonext_off import patch_browser
 
 U = "http://127.0.0.1:4182/guangkai-assistant/"
 MOCK = "http://127.0.0.1:54321"
@@ -38,6 +39,7 @@ def enter(pg, wait_questions=False):
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel="msedge", headless=True)
+    patch_browser(b)
     email = f"cloud{int(time.time())}@example.com"
     pw = "CloudPass123"
 

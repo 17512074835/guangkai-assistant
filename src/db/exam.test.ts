@@ -135,7 +135,8 @@ describe('错题收藏 / 重测已掌握', () => {
     expect(w.errorCount).toBe(1)
     const starred = await toggleWrongStar(w.id)
     expect(starred.starred).toBe(true)
-    await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: 'B' }) // 对 → 掌握
+    // v1.4.3：连续答对 5 次才掌握
+    for (let i = 0; i < 5; i++) await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: 'B' })
     w = (await appDb.wrongQuestions.toArray())[0]
     expect(w.mastered).toBe(true)
     expect(w.errorCount).toBe(1) // 历史错误次数保留
@@ -144,11 +145,11 @@ describe('错题收藏 / 重测已掌握', () => {
     w = (await appDb.wrongQuestions.toArray())[0]
     expect(w.mastered).toBe(false)
     expect(w.errorCount).toBe(1)
-    // 历史答题情况可查（2 条，倒序）
+    // 历史答题情况可查（1 错 + 5 对 = 6 条，倒序）
     const hist = await getQuestionAnswerHistory(a.id, q.id)
-    expect(hist.length).toBe(2)
+    expect(hist.length).toBe(6)
     expect(hist[0].isCorrect).toBe(true)
-    expect(hist[1].isCorrect).toBe(false)
+    expect(hist[hist.length - 1].isCorrect).toBe(false)
   })
 })
 

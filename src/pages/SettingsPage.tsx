@@ -1,6 +1,6 @@
 /** 个性化设置页（v1.0）：主题（浅色/深色/跟随系统）、字号、动画、音效、宠物互动、首页布局、阅读舒适度 */
 import { useEffect, useState } from 'react'
-import { ChevronLeft, Sun, Moon, Monitor, Type, Film, Volume2, PawPrint, LayoutGrid, BookOpen, Check, ImagePlus, ChevronRight } from 'lucide-react'
+import { ChevronLeft, Sun, Moon, Monitor, Type, Film, Volume2, PawPrint, LayoutGrid, BookOpen, Check, ImagePlus, ChevronRight, Zap } from 'lucide-react'
 import { navigate } from '../lib/router'
 import { DEFAULT_PREFS, loadPrefs, savePrefs, normalizePrefs, playTone, type Prefs, type ThemePref, type ThemePref as TP } from '../lib/prefs'
 import { QUICK_ACTIONS } from '../lib/nav'
@@ -112,6 +112,11 @@ export function SettingsPage({ onBack, notify }: { onBack: () => void; notify: (
           <span className="icon-badge purple"><Film size={18} /></span>
           <div className="grow"><div className="title">界面动画</div><div className="sub">关闭后全站停用动画与过渡；系统「减少动态效果」始终优先</div></div>
           <button className={`switch ${prefs.animations ? 'on' : ''}`} role="switch" aria-checked={prefs.animations} aria-label="界面动画" onClick={() => update({ animations: !prefs.animations })}><span className="switch-dot" /></button>
+        </div>
+        <div className="set-toggle-row">
+          <span className="icon-badge blue"><Zap size={18} /></span>
+          <div className="grow"><div className="title">选完答案自动下一题</div><div className="sub">单选/判断题点选项即自动提交并跳到下一题；多选题仍需点「提交答案」，简答/填空走自评</div></div>
+          <button className={`switch ${prefs.autoNext ? 'on' : ''}`} role="switch" aria-checked={prefs.autoNext} aria-label="选完答案自动下一题" onClick={() => update({ autoNext: !prefs.autoNext })}><span className="switch-dot" /></button>
         </div>
         <div className="set-toggle-row">
           <span className="icon-badge orange"><Volume2 size={18} /></span>

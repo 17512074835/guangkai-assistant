@@ -138,7 +138,7 @@ describe('判分与错题', () => {
     expect((await submitAnswer({ courseId: a.id, questionId: judge.id, userAnswer: '对' })).result).toBe('wrong')
   })
 
-  it('答错自动进错题本并累计错误次数；答对后标记已掌握', async () => {
+  it('v1.4.3：错题要连续答对 5 次才移出待复习（中途答错清零）', async () => {
     const a = await addCourse({ name: '课程A' })
     const q = await mkQ(a.id, 1, 'single', 'B')
     const r1 = await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: 'A' })
@@ -148,13 +148,36 @@ describe('判分与错题', () => {
     let w = await appDb.wrongQuestions.where('[courseId+questionId]').equals([a.id, q.id]).first()
     expect(w?.errorCount).toBe(2)
     expect(w?.mastered).toBe(false)
+    // 连续答对 4 次还没掌握
+    for (let i = 0; i < 4; i++) await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: 'B' })
+    w = await appDb.wrongQuestions.where('[courseId+questionId]').equals([a.id, q.id]).first()
+    expect(w?.correctStreak).toBe(4)
+    expect(w?.mastered).toBe(false)
+    // 第 5 次连续答对 → 掌握，移出待复习
     await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: 'B' })
     w = await appDb.wrongQuestions.where('[courseId+questionId]').equals([a.id, q.id]).first()
+    expect(w?.correctStreak).toBe(5)
     expect(w?.mastered).toBe(true)
-    // 掌握后再次答错 → 重新变成未掌握，错误次数 +1
+    // 掌握后再次答错 → 重新变成未掌握，错误次数 +1，连续答对清零
     await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: 'A' })
     w = await appDb.wrongQuestions.where('[courseId+questionId]').equals([a.id, q.id]).first()
     expect(w?.errorCount).toBe(3)
+    expect(w?.mastered).toBe(false)
+    expect(w?.correctStreak).toBe(0)
+  })
+
+  it('v1.4.3：连续答对中途答错会清零，之前累计不算', async () => {
+    const a = await addCourse({ name: '课程A' })
+    const q = await mkQ(a.id, 1, 'single', 'B')
+    await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: 'A' }) // 错
+    for (let i = 0; i < 3; i++) await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: 'B' }) // 3 连对
+    await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: 'A' }) // 答错 → 清零
+    let w = await appDb.wrongQuestions.where('[courseId+questionId]').equals([a.id, q.id]).first()
+    expect(w?.correctStreak).toBe(0)
+    expect(w?.mastered).toBe(false)
+    for (let i = 0; i < 4; i++) await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: 'B' })
+    w = await appDb.wrongQuestions.where('[courseId+questionId]').equals([a.id, q.id]).first()
+    expect(w?.correctStreak).toBe(4)
     expect(w?.mastered).toBe(false)
   })
 
@@ -192,8 +215,12 @@ describe('判分与错题', () => {
     await submitAnswer({ courseId: b.id, questionId: qb.id, userAnswer: 'C' }) // B 课程的错题
     const { round } = await startRound(a.id, 'wrong')
     expect(round.questionIds).toEqual([qa1.id])
-    // 答对后掌握，错题库空
+    // 答对 1 次还没掌握（要连续答对 5 次）
     await submitAnswer({ courseId: a.id, questionId: qa1.id, userAnswer: 'A' })
+    const stillOne = await startRound(a.id, 'wrong')
+    expect(stillOne.round.questionIds).toEqual([qa1.id])
+    // 再连续答对 4 次 → 掌握，错题库空
+    for (let i = 0; i < 4; i++) await submitAnswer({ courseId: a.id, questionId: qa1.id, userAnswer: 'A' })
     const empty = await startRound(a.id, 'wrong')
     expect(empty.round.questionIds).toHaveLength(0)
   })
@@ -257,7 +284,11 @@ describe('简答/填空自评', () => {
     expect(await appDb.wrongQuestions.where('courseId').equals(a.id).count()).toBe(1)
     const r2 = await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: '我的作答', selfGrade: 'correct' })
     expect(r2.result).toBe('correct')
-    const w = await appDb.wrongQuestions.where('[courseId+questionId]').equals([a.id, q.id]).first()
+    let w = await appDb.wrongQuestions.where('[courseId+questionId]').equals([a.id, q.id]).first()
+    expect(w?.mastered).toBe(false) // v1.4.3：连续答对 5 次才掌握
+    expect(w?.correctStreak).toBe(1)
+    for (let i = 0; i < 4; i++) await submitAnswer({ courseId: a.id, questionId: q.id, userAnswer: '我的作答', selfGrade: 'correct' })
+    w = await appDb.wrongQuestions.where('[courseId+questionId]').equals([a.id, q.id]).first()
     expect(w?.mastered).toBe(true)
   })
   it('参考答案待核实的简答题不判分', async () => {

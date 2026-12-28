@@ -9,6 +9,7 @@
 import io, sys, json, time, os, requests
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 from playwright.sync_api import sync_playwright
+from _e2e_autonext_off import patch_browser
 
 U = "http://127.0.0.1:4182/guangkai-assistant/"
 KEY = open(os.path.join(os.environ['TEMP'], 'sb_pubkey.txt'), encoding='utf-8').read().strip()
@@ -54,6 +55,7 @@ def hist(pg):
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel="msedge", headless=True)
+    patch_browser(b)
     email = f"gk{int(time.time())}@example.com"; pw = "CloudPass123"
     ctxa = b.new_context(viewport={"width": 430, "height": 932}); pa = ctxa.new_page()
     errs = []; pa.on("pageerror", lambda e: errs.append(str(e)))

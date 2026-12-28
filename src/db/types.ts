@@ -75,11 +75,18 @@ export interface WrongQuestion {
   correctAnswer: string
   errorCount: number
   mastered: boolean
+  /** v1.4.3：连续答对次数（答对才加，答错清零；达到 WRONG_MASTERED_STREAK 次才移出待复习 / 标为已掌握） */
+  correctStreak?: number
+  /** v1.4.3：历史累计答对次数（仅展示用，不清零） */
+  correctCount?: number
   /** 重点错题收藏 */
   starred?: boolean
   createdAt: number
   updatedAt: number
 }
+
+/** v1.4.3：错题要连续答对多少次才算「掌握」（移出待复习） */
+export const WRONG_MASTERED_STREAK = 5
 
 export interface AnswerHistory {
   id: string

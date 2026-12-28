@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { BookX, Flag, ChevronDown, ChevronUp, CheckCircle2, AlertTriangle, RotateCcw, Star, History } from 'lucide-react'
 import { db, submitAnswer, toggleWrongStar, reopenWrongQuestion, getQuestionAnswerHistory } from '../db'
-import { QUESTION_TYPE_LABELS, type AnswerHistory, type Question, type WrongQuestion } from '../db/types'
+import { QUESTION_TYPE_LABELS, WRONG_MASTERED_STREAK, type AnswerHistory, type Question, type WrongQuestion } from '../db/types'
 import type { Tab } from '../App'
 import { useUIState } from '../lib/router'
 
@@ -59,7 +59,7 @@ export function WrongBookPage({ go }: { go: (tab: Tab, courseId?: string | null)
       <div className="page-header">
         <div>
           <h1>错题本</h1>
-          <p className="subtitle">每门课程独立的错题，答错自动收录；答对标记掌握但保留历史错误</p>
+          <p className="subtitle">每门课程独立的错题，答错自动收录；<b>连续答对 {WRONG_MASTERED_STREAK} 次</b>才算掌握、移出待复习（中途答错重新计数）</p>
         </div>
       </div>
 
@@ -149,7 +149,10 @@ export function WrongBookPage({ go }: { go: (tab: Tab, courseId?: string | null)
                     </button>
                     <span className="chip">{QUESTION_TYPE_LABELS[q.type]}</span>
                     <span className={`chip ${w.mastered ? 'green' : 'red'}`}>错误 {w.errorCount} 次</span>
-                    {w.mastered && <span className="chip green">已掌握</span>}
+                    {w.mastered
+                      ? <span className="chip green"><CheckCircle2 size={12} /> 已掌握</span>
+                      : <span className="chip orange">连续答对 {Math.min(w.correctStreak ?? 0, WRONG_MASTERED_STREAK)}/{WRONG_MASTERED_STREAK}</span>}
+                    {!w.mastered && (w.correctStreak ?? 0) > 0 && <span className="chip">答错会清零</span>}
                     {q.verificationStatus === 'unverified' && <span className="chip orange"><AlertTriangle size={12} /> 答案待核实</span>}
                   </div>
                   <div style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>{q.content}</div>
@@ -240,7 +243,14 @@ function WrongDetail({ w, q }: { w: WrongQuestion; q: Question }) {
     setBusy(true)
     try {
       const r = await submitAnswer({ courseId: w.courseId, questionId: q.id, userAnswer: isText ? typed.trim() : picked.join('') })
-      setFeedback(pending ? '已记录作答；该题答案待核实，暂不判分。' : r.result === 'correct' ? '答对了，已标记为已掌握（历史错误记录保留）。' : '答错了，错误次数已累加。')
+      if (pending) setFeedback('已记录作答；该题答案待核实，暂不判分。')
+      else if (r.result === 'correct') {
+        const cur = await db.wrongQuestions.get(w.id)
+        const st = Math.min(cur?.correctStreak ?? 0, WRONG_MASTERED_STREAK)
+        setFeedback(cur?.mastered ? `答对了！已连续答对 ${WRONG_MASTERED_STREAK} 次，移出待复习（历史错误记录保留）。` : `答对了，已连续答对 ${st}/${WRONG_MASTERED_STREAK} 次；再连续答对 ${WRONG_MASTERED_STREAK - st} 次就移出待复习。`)
+      } else {
+        setFeedback('答错了：连续答对已清零，错误次数已累加。')
+      }
       setPicked([])
       setTyped('')
     } finally {
@@ -254,7 +264,11 @@ function WrongDetail({ w, q }: { w: WrongQuestion; q: Question }) {
     setBusy(true)
     try {
       const r = await submitAnswer({ courseId: w.courseId, questionId: q.id, userAnswer: typed.trim(), selfGrade: grade })
-      setFeedback(r.result === 'correct' ? '已自评答对，标记为已掌握（历史错误记录保留）。' : '已自评答错，错误次数已累加。')
+      if (r.result === 'correct') {
+        const cur = await db.wrongQuestions.get(w.id)
+        const st = Math.min(cur?.correctStreak ?? 0, WRONG_MASTERED_STREAK)
+        setFeedback(cur?.mastered ? `已自评答对！已连续答对 ${WRONG_MASTERED_STREAK} 次，移出待复习。` : `已自评答对，连续答对 ${st}/${WRONG_MASTERED_STREAK} 次；再连续答对 ${WRONG_MASTERED_STREAK - st} 次就移出待复习。`)
+      } else setFeedback('已自评答错：连续答对清零，错误次数已累加。')
       setTyped('')
       setShowHistory(true)
     } finally {

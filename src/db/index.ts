@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie'
+import { WRONG_MASTERED_STREAK } from './types'
 import type {
   AnswerEdit, AnswerHistory, AchievementRecord, Course, Exam, ExamResultItem, PlatformAnswerRecord, Question, RewardDay, RewardLedgerEntry, Round, VerificationRecord, WrongQuestion,
 } from './types'
@@ -364,6 +365,45 @@ export async function startKnowledgePointRound(
 export type JudgeResult = 'correct' | 'wrong' | 'pending'
 
 /**
+ * v1.4.3：错题「连续答对 5 次才移出待复习」。
+ *  - 答对：correctStreak + 1（历史没有该字段的按 0 算，若是「刚被收进错题本」的题则 1），累计 correctCount + 1；达到 WRONG_MASTERED_STREAK 才把 mastered 置 true
+ *  - 答错：correctStreak 归零，mastered 置 false，errorCount + 1
+ * 返回更新后的错题记录（没有错题记录则返回 null）。
+ */
+export async function applyWrongAnswerResult(
+  existing: WrongQuestion | undefined,
+  opts: { isCorrect: boolean; userAnswer?: string; correctAnswer?: string; at: number },
+): Promise<WrongQuestion | null> {
+  if (!existing) return null
+  const now = opts.at
+  if (opts.isCorrect) {
+    const streak = (existing.correctStreak ?? 0) + 1
+    const next: WrongQuestion = {
+      ...existing,
+      correctStreak: streak,
+      correctCount: (existing.correctCount ?? 0) + 1,
+      mastered: streak >= WRONG_MASTERED_STREAK ? true : existing.mastered,
+      ...(opts.userAnswer !== undefined ? { userAnswer: opts.userAnswer } : {}),
+      ...(opts.correctAnswer !== undefined ? { correctAnswer: opts.correctAnswer } : {}),
+      updatedAt: now,
+    }
+    await db.wrongQuestions.put(next)
+    return next
+  }
+  const next: WrongQuestion = {
+    ...existing,
+    correctStreak: 0,
+    ...(opts.userAnswer !== undefined ? { userAnswer: opts.userAnswer } : {}),
+    ...(opts.correctAnswer !== undefined ? { correctAnswer: opts.correctAnswer } : {}),
+    errorCount: existing.errorCount + 1,
+    mastered: false,
+    updatedAt: now,
+  }
+  await db.wrongQuestions.put(next)
+  return next
+}
+
+/**
  * 提交一道题的答案：判分 + 写入答题历史 + 自动维护错题本。
  * 答案待核实的题目不判分（pending），并且不计入错题。
  */
@@ -420,20 +460,15 @@ export async function submitAnswer(input: {
       .first()
     if (!pending) {
       if (isCorrect) {
-        if (existing && !existing.mastered) {
-          await db.wrongQuestions.put({ ...existing, userAnswer: ua, correctAnswer: ca, mastered: true, updatedAt: now })
+        // v1.4.3：错题要连续答对 5 次才移出待复习（之前是答对 1 次就 mastered）
+        if (existing) {
+          const updated = await applyWrongAnswerResult(existing, { isCorrect: true, userAnswer: ua, correctAnswer: ca, at: now })
+          wrongCount = updated?.errorCount ?? existing.errorCount
         }
       } else {
         if (existing) {
-          wrongCount = existing.errorCount + 1
-          await db.wrongQuestions.put({
-            ...existing,
-            userAnswer: ua,
-            correctAnswer: ca,
-            errorCount: wrongCount,
-            mastered: false,
-            updatedAt: now,
-          })
+          const updated = await applyWrongAnswerResult(existing, { isCorrect: false, userAnswer: ua, correctAnswer: ca, at: now })
+          wrongCount = updated?.errorCount ?? existing.errorCount + 1
         } else {
           wrongCount = 1
           await db.wrongQuestions.add({
@@ -443,6 +478,8 @@ export async function submitAnswer(input: {
             userAnswer: ua,
             correctAnswer: ca,
             errorCount: 1,
+            correctStreak: 0,
+            correctCount: 0,
             mastered: false,
             createdAt: now,
             updatedAt: now,
@@ -497,7 +534,8 @@ export async function toggleWrongStar(id: string): Promise<WrongQuestion> {
 export async function reopenWrongQuestion(id: string): Promise<void> {
   const cur = await db.wrongQuestions.get(id)
   if (!cur) throw new NotFoundError('错题不存在')
-  await db.wrongQuestions.put({ ...cur, mastered: false, updatedAt: Date.now() })
+  // v1.4.3：重新测试从头开始计连续答对
+  await db.wrongQuestions.put({ ...cur, mastered: false, correctStreak: 0, updatedAt: Date.now() })
 }
 
 /** 一道题的历史答题情况（时间倒序） */
@@ -654,16 +692,15 @@ export async function submitExam(examId: string, opts: { autoSubmit?: boolean } 
       })
       const existing = await db.wrongQuestions.where('[courseId+questionId]').equals([exam.courseId, r.questionId]).first()
       if (isCorrect) {
-        if (existing && !existing.mastered) {
-          await db.wrongQuestions.put({ ...existing, userAnswer: r.answer, correctAnswer: ca, mastered: true, updatedAt: now })
-        }
+        // v1.4.3：考试答对也按「连续答对 5 次」规则累计（不再一次就 mastered）
+        if (existing) await applyWrongAnswerResult(existing, { isCorrect: true, userAnswer: r.answer, correctAnswer: ca, at: now })
       } else {
         if (existing) {
-          await db.wrongQuestions.put({ ...existing, userAnswer: r.answer, correctAnswer: ca, errorCount: existing.errorCount + 1, mastered: false, updatedAt: now })
+          await applyWrongAnswerResult(existing, { isCorrect: false, userAnswer: r.answer, correctAnswer: ca, at: now })
         } else {
           await db.wrongQuestions.add({
             id: newId('wrong'), courseId: exam.courseId, questionId: r.questionId,
-            userAnswer: r.answer, correctAnswer: ca, errorCount: 1, mastered: false, createdAt: now, updatedAt: now,
+            userAnswer: r.answer, correctAnswer: ca, errorCount: 1, correctStreak: 0, correctCount: 0, mastered: false, createdAt: now, updatedAt: now,
           })
         }
       }
@@ -725,13 +762,13 @@ export async function gradeExamText(examId: string, questionId: string, grade: '
     })
     const existing = await db.wrongQuestions.where('[courseId+questionId]').equals([exam.courseId, questionId]).first()
     if (grade === 'correct') {
-      if (existing && !existing.mastered) await db.wrongQuestions.put({ ...existing, mastered: true, updatedAt: now })
+      if (existing) await applyWrongAnswerResult(existing, { isCorrect: true, userAnswer: r.answer, correctAnswer: q.correctAnswer, at: now })
     } else if (existing) {
-      await db.wrongQuestions.put({ ...existing, errorCount: existing.errorCount + 1, mastered: false, updatedAt: now })
+      await applyWrongAnswerResult(existing, { isCorrect: false, userAnswer: r.answer, correctAnswer: q.correctAnswer, at: now })
     } else {
       await db.wrongQuestions.add({
         id: newId('wrong'), courseId: exam.courseId, questionId,
-        userAnswer: r.answer, correctAnswer: q.correctAnswer, errorCount: 1, mastered: false, createdAt: now, updatedAt: now,
+        userAnswer: r.answer, correctAnswer: q.correctAnswer, errorCount: 1, correctStreak: 0, correctCount: 0, mastered: false, createdAt: now, updatedAt: now,
       })
     }
     try {

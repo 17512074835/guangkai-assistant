@@ -3,6 +3,7 @@
 import io, sys, os, json
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 from playwright.sync_api import sync_playwright
+from _e2e_autonext_off import patch_browser
 
 U = "http://127.0.0.1:4182/guangkai-assistant/"
 results = []
@@ -26,6 +27,7 @@ def enter_local(pg, fresh=True):
 
 with sync_playwright() as p:
     b = p.chromium.launch(headless=True, executable_path=r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+    patch_browser(b)
     ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, accept_downloads=True)
     pg = ctx.new_page()
     errs = []

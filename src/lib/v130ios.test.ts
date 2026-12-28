@@ -30,8 +30,8 @@ describe('v1.3.0 iOS Xcode 工程', () => {
   })
   it('pbxproj：Bundle ID / 版本 / 仅 iPhone / MainViewController 已加入 Sources 与 Group', () => {
     expect(pbxSrc).toContain('PRODUCT_BUNDLE_IDENTIFIER = com.guangkai.assistant;')
-    expect(pbxSrc).toContain('MARKETING_VERSION = 1.4.2;')
-    expect(pbxSrc).toContain('CURRENT_PROJECT_VERSION = 142;')
+    expect(pbxSrc).toContain('MARKETING_VERSION = 1.4.3;')
+    expect(pbxSrc).toContain('CURRENT_PROJECT_VERSION = 143;')
     expect(pbxSrc).toContain('TARGETED_DEVICE_FAMILY = "1";')
     expect(pbxSrc).toContain('MainViewController.swift in Sources')
     expect(pbxSrc).toContain('MainViewController.swift in Sources */,')

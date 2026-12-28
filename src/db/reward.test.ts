@@ -195,8 +195,8 @@ describe('每日任务积分', () => {
     await submitAnswer({ courseId: course.id, questionId: q0.id, userAnswer: 'B' })
     let s = await getRewardSummary(localDateStr(new Date()))
     expect(s.ledger.some((e) => e.type === 'review')).toBe(false) // 还有未掌握错题
-    // 再答对 → 错题都掌握 + 今天复习过 → 复习任务达成
-    await submitAnswer({ courseId: course.id, questionId: q0.id, userAnswer: 'A' })
+    // 再连续答对 5 次 → 错题掌握 + 今天复习过 → 复习任务达成（v1.4.3 规则）
+    for (let i = 0; i < 5; i++) await submitAnswer({ courseId: course.id, questionId: q0.id, userAnswer: 'A' })
     s = await getRewardSummary(localDateStr(new Date()))
     expect(s.ledger.some((e) => e.type === 'review' && e.delta === 10)).toBe(true)
     expect(s.day.claimed.review).toBeTruthy()

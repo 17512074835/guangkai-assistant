@@ -12,6 +12,7 @@
 import io, sys, json
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 from playwright.sync_api import sync_playwright
+from _e2e_autonext_off import patch_browser
 
 U = "http://127.0.0.1:4182/guangkai-assistant/"
 results = []
@@ -31,6 +32,7 @@ def enter(pg):
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel="msedge", headless=True)
+    patch_browser(b)
     ctx = b.new_context(viewport={"width": 430, "height": 932})
     pg = ctx.new_page()
     errs = []

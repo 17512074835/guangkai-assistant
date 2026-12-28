@@ -371,6 +371,14 @@ function RoundView({
   /** 暂停状态：暂停时隐藏题目并保留已选答案，继续后恢复（不丢答案） */
   const [paused, setPaused] = useState(false)
   const [fbOpen, setFbOpen] = useState(false)
+  /** v1.4.3：选完答案自动提交并跳下一题（默认开，可在设置里关） */
+  const [autoNextPref] = useState<boolean>(() => loadPrefs().autoNext)
+  /** 记录「这道题刚作答完」，用于触发自动跳到下一题（只对本次作答生效） */
+  const advancePending = useRef(false)
+  /** 防止同样的选项因重复渲染反复触发自动提交 */
+  const autoSubmittedFor = useRef('')
+  /** v1.4.3：每次作答完成 +1，触发「自动跳到下一题」的 effect（用 state 保证一定触发重渲染） */
+  const [advanceTick, setAdvanceTick] = useState(0)
   /** 题目区字号（设置页可调）由 --q-font-scale 控制，这里保留一个快捷缩放按钮 */
   const cycleFont = () => {
     const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--q-font-scale')) || 1
@@ -436,6 +444,33 @@ function RoundView({
     setError('')
   }, [qid, histMap])
 
+  // v1.4.3：单选/判断题，点选项即自动提交（多选仍要点「提交答案」，简答/填空仍走自评）
+  useEffect(() => {
+    if (!question) return
+    if (autoNextPref === false) return
+    if (result !== null || submitting || grading !== null) return
+    const qt = question.type
+    if (qt === 'multiple' || qt === 'short' || qt === 'fill') return
+    if (selected.length !== 1) return
+    if (autoSubmittedFor.current === qid) return
+    autoSubmittedFor.current = qid
+    void submit()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, result, submitting, grading, autoNextPref, qid, question])
+
+  // v1.4.3：刚作答完的题 → 短暂展示结果后自动跳到下一题（最后一题/未开启/暂停时不跳）
+  useEffect(() => {
+    if (!advanceTick || autoNextPref === false) return
+    if (paused || grading !== null) return
+    if (idx >= total - 1) { advancePending.current = false; return }
+    const t = window.setTimeout(() => {
+      advancePending.current = false
+      setIdx(idx + 1)
+    }, 800)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [advanceTick])
+
   if (!question) {
     return (
       <div className="page">
@@ -476,7 +511,9 @@ function RoundView({
           setResult(null)
         } else {
           const r = await submitAnswer({ roundId: round.id, courseId: round.courseId, questionId: q.id, userAnswer: typed.trim() })
+          advancePending.current = true
           setResult(r.result)
+          setAdvanceTick((n) => n + 1)
         }
       } catch (e) {
         setError(e instanceof Error ? e.message : '提交失败')
@@ -495,7 +532,9 @@ function RoundView({
     try {
       const userAnswer = selected.join('')
       const r = await submitAnswer({ roundId: round.id, courseId: round.courseId, questionId: q.id, userAnswer })
+      advancePending.current = true
       setResult(r.result)
+      setAdvanceTick((n) => n + 1)
       if (loadPrefs().sounds) playTone(r.result === 'correct' ? 'correct' : r.result === 'wrong' ? 'wrong' : 'reward')
     } catch (e) {
       setError(e instanceof Error ? e.message : '提交失败')
@@ -512,7 +551,9 @@ function RoundView({
     try {
       const r = await submitAnswer({ roundId: round.id, courseId: round.courseId, questionId: q.id, userAnswer: typed.trim(), selfGrade: grade })
       setGrading(null)
+      advancePending.current = true
       setResult(r.result)
+      setAdvanceTick((n) => n + 1)
       if (loadPrefs().sounds) playTone(r.result === 'correct' ? 'correct' : 'wrong')
     } catch (e) {
       setError(e instanceof Error ? e.message : '提交失败')
@@ -570,6 +611,7 @@ function RoundView({
 
       <div className="sheet-sub" style={{ margin: '10px 2px 0', fontSize: 15, fontWeight: 700, color: 'var(--text)', letterSpacing: 0 }}>
         {round.mode === 'wrong' ? '错题模式' : '顺序刷题'} · 已答 {doneCount} · 正确 {correctCount}
+        {autoNextPref && <span style={{ fontWeight: 400, color: 'var(--text-tertiary)', marginLeft: 8 }}>选完自动下一题</span>}
       </div>
 
       <div className="q-card" style={{ marginTop: 12, display: paused ? 'none' : undefined }}>

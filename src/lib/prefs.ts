@@ -10,6 +10,8 @@ export interface Prefs {
   animations: boolean
   /** 答题音效开关 */
   sounds: boolean
+  /** v1.4.3：单选/判断题选完答案就自动提交并跳到下一题（默认开） */
+  autoNext: boolean
   /** 宠物互动开关（true = 启用互动按钮与动画；仅影响宠物展示，宠物仍会成长） */
   petEnabled: boolean
   /** 首页布局偏好：balanced 均衡 / focus 专注学习 / game 游戏优先 */
@@ -25,6 +27,7 @@ export const DEFAULT_PREFS: Prefs = {
   fontScale: 1,
   animations: true,
   sounds: true,
+  autoNext: true,
   petEnabled: true,
   homeLayout: 'balanced',
   lineHeight: 1.6,
@@ -57,6 +60,7 @@ export function normalizePrefs(p: Partial<Prefs> | null | undefined): Prefs {
     fontScale: clamp(typeof q.fontScale === 'number' && Number.isFinite(q.fontScale) ? q.fontScale : d.fontScale, 0.9, 1.3),
     animations: q.animations !== false,
     sounds: q.sounds !== false,
+    autoNext: q.autoNext !== false,
     petEnabled: q.petEnabled !== false,
     homeLayout: q.homeLayout === 'focus' || q.homeLayout === 'game' ? q.homeLayout : 'balanced',
     lineHeight: clamp(typeof q.lineHeight === 'number' && Number.isFinite(q.lineHeight) ? q.lineHeight : d.lineHeight, 1.4, 2.0),

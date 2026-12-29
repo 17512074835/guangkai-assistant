@@ -7,7 +7,7 @@ import { looksStructurallyBroken } from './quality-types'
 
 export interface BuiltinSyncResult { addedCourses: number; addedQuestions: number; repaired: number }
 
-const FLAG = 'gk-builtin-bank-v123'
+const FLAG = 'gk-builtin-bank-v150'
 
 export async function syncBuiltinBank(): Promise<BuiltinSyncResult> {
   const empty = { addedCourses: 0, addedQuestions: 0, repaired: 0 }

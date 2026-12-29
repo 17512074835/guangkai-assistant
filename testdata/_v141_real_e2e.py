@@ -2,7 +2,7 @@
 """v1.4.1 真实 Supabase 项目端到端验证（本地 dist + 真项目 URL/anon key）：
   R1 同步页填写真实 Project URL + anon(publishable) key → 保存并测试 → 连接成功
   R2 注册真实云端账号（确认邮箱已关，注册即登录）
-  R3 立即同步 → 上传 10 门 3164 题 + 答题历史到真实项目
+  R3 立即同步 → 上传 10 门 5193 题 + 答题历史到真实项目
   R4 第二台设备（新隔离 context）填同样配置、登录同账号 → 同步 → 拿到数据
   R5 第二台设备新增答题记录 → 同步 → 第一台同步后看到（双向合并）
 """
@@ -26,7 +26,7 @@ def enter(pg):
     if pg.locator("button", has_text="先直接体验").count():
         pg.locator("button", has_text="先直接体验").click(); pg.wait_for_timeout(1200)
     for _ in range(60):
-        if "3164" in pg.locator("body").inner_text(): break
+        if "5193" in pg.locator("body").inner_text(): break
         pg.wait_for_timeout(400)
 
 def login(pg, email, pw):
@@ -82,7 +82,11 @@ with sync_playwright() as p:
     body = sync_now(pa)
     step("R3 首次同步成功", "同步完成" in body, body[:160].replace("\n", " "))
     # 真实后端核对：用户已建、行已写（用 admin API? 不能；用 REST 以用户 token 读 gk_sync 验证）
-    step("R3 同步成功后有同步前本机备份卡片", "首次同步前的本机安全备份" in body)
+    _pb = False
+    for _ in range(30):
+        if "首次同步前的本机安全备份" in pa.locator("body").inner_text(): _pb = True; break
+        pa.wait_for_timeout(300)
+    step("R3 同步成功后有同步前本机备份卡片", _pb, pa.locator("body").inner_text()[:120].replace("\n", " "))
 
     # R4 第二台设备
     ctxb = b.new_context(viewport={"width": 430, "height": 932}); pb = ctxb.new_page()
@@ -109,7 +113,7 @@ with sync_playwright() as p:
             return { courses: await t('courses'), questions: await t('questions'), answers: await t('answerHistory') };
         }""")
     ca, cb = counts(pa), counts(pb)
-    step("R4 两台设备题目数一致（3164 题已跨设备同步）", ca['questions'] == 3164 and cb['questions'] == 3164 and cb['courses'] == ca['courses'], f"A={ca} B={cb}")
+    step("R4 两台设备题目数一致（5193 题已跨设备同步）", ca['questions'] == 5193 and cb['questions'] == 5193 and cb['courses'] == ca['courses'], f"A={ca} B={cb}")
     # R5 第二台设备新增一条答题记录（直接 DB 层太 hack；用 UI 作答一题）
     pb.evaluate("location.hash = '#/home'"); pb.wait_for_timeout(1500)
     pb.locator(".home-go-btn").click(); pb.wait_for_timeout(1500)

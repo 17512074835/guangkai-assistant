@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """v1.4.2 按科目顺序刷题 E2E（真实浏览器，本地 dist 带 Supabase env）：
   S1 首页「开始刷题」进入选科目页（不再直接开随机轮）
-  S2 选科目页列出 10 门科目卡片，点「经济法基础」直接开刷，第一题是该课顺序第一题（最长诉讼时效）
+  S2 选科目页列出 13 门科目卡片，点「经济法基础」直接开刷，第一题是该课顺序第一题（最长诉讼时效）
   S3 本轮 50 题只来自经济法基础（抽检若干题所属 courseId）
   S4 顺序出题：本轮前 5 题就是题库按 createdAt 排序的前 5 题
   S5 作答 1 题 → 结束后再开一轮：第一题不再是刚做过的那题（未做过的题优先）
@@ -26,7 +26,7 @@ def enter(pg):
     if pg.locator("button", has_text="先直接体验").count():
         pg.locator("button", has_text="先直接体验").click(); pg.wait_for_timeout(1200)
     for _ in range(60):
-        if "3164" in pg.locator("body").inner_text(): break
+        if "5193" in pg.locator("body").inner_text(): break
         pg.wait_for_timeout(400)
 
 def idb(pg, expr):
@@ -54,7 +54,7 @@ with sync_playwright() as p:
     # S2 科目卡片：点经济法基础直接开刷，第一题是顺序第一题
     cards = pg.locator(".subj-card")
     names = pg.evaluate("Array.from(document.querySelectorAll('.subj-card .subj-name')).map(e => e.textContent)")
-    step("S2 选科目页列出 10 门科目卡片", len(names) == 10 and "经济法基础" in names and "电子商务概论" in names, names[:4])
+    step("S2 选科目页列出 13 门科目卡片", len(names) == 13 and "经济法基础" in names and "电子商务概论" in names, names[:4])
     pg.locator(".subj-card", has_text="经济法基础").click()
     for _ in range(25):
         pg.wait_for_timeout(400)

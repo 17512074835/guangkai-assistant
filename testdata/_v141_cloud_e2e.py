@@ -3,7 +3,7 @@
   C1 未配置云端：同步页显示未配置，按钮禁用
   C2 在同步页填写 mock 后端 URL + anon key → 保存并测试连接 → 显示「云端已配置 · 未登录云端账号」
   C3 账号与安全：注册云端账号 → 自动登录（session 建立）
-  C4 立即同步：本机 3164 题/10 课 + 一条答题历史上传到云端（mock /admin/row 核对）
+  C4 立即同步：本机 5193 题/10 课 + 一条答题历史上传到云端（mock /admin/row 核对）
   C5 第二个隔离浏览器（另一台设备）：登录同一账号 → 同步 → 下载云端数据 → 本机拿到课程/题目/答题历史
   C6 两台设备各自新增一条答题记录 → 同步 → 两边都能看到对方的记录（按 id 合并，不丢）
   C7 token 过期：mock 把该用户 access token 作废 → 下一个同步请求自动用 refresh_token 续期并成功
@@ -34,7 +34,7 @@ def enter(pg, wait_questions=False):
         pg.locator("button", has_text="先直接体验").click(); pg.wait_for_timeout(1200)
     if wait_questions:
         for _ in range(60):
-            if "3164" in pg.locator("body").inner_text(): break
+            if "5193" in pg.locator("body").inner_text(): break
             pg.wait_for_timeout(400)
 
 with sync_playwright() as p:
@@ -118,7 +118,7 @@ with sync_playwright() as p:
     body = pa.locator("body").inner_text()
     step("C4 立即同步成功（同步完成）", "同步完成" in body, body[:200].replace("\n", " "))
     rowa = mock_row(email)
-    step("C4 云端快照包含 10 门课 / 3164 题（内置题库已上传）", rowa.get("exists") and rowa["counts"]["courses"] == 10 and rowa["counts"]["questions"] == 3164, rowa.get("counts"))
+    step("C4 云端快照包含 13 门课 / 5193 题（内置题库已上传）", rowa.get("exists") and rowa["counts"]["courses"] == 13 and rowa["counts"]["questions"] == 5193, rowa.get("counts"))
     step("C4 云端快照包含本机刚产生的 1 条答题历史", rowa.get("counts", {}).get("answerHistory", 0) >= 1, rowa.get("counts"))
 
     # C6 设备 A 再答一题（新的答题记录）为跨设备合并做准备

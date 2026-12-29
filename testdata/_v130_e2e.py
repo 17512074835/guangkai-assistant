@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """v1.3.0 iOS 个人安装版验收（网页端回归 + 模拟 Capacitor 原生壳分支）：
   W1 网页版：版本号 1.3.0，关于页更新记录含 iOS 版本条目
-  W2 网页版：首页、五导航、内置题库 3164 题照常可用（不受原生适配层影响）
+  W2 网页版：首页、五导航、内置题库 5193 题照常可用（不受原生适配层影响）
   W3 网页版：备份导出仍走浏览器下载（不触发原生调用）
   N1 模拟 Capacitor 原生壳：html.native-ios 类被加上，页面正常渲染、无 JS 报错
   N2 模拟原生壳：备份导出在原生调用失败时安全回退到网页下载，不丢功能
@@ -25,7 +25,7 @@ def goto_home(pg, timeout_ms=60000):
     if pg.locator("button", has_text="先直接体验").count():
         pg.locator("button", has_text="先直接体验").click(); pg.wait_for_timeout(1200)
     for _ in range(60):
-        if "3164" in pg.locator("body").inner_text(): break
+        if "5193" in pg.locator("body").inner_text(): break
         pg.wait_for_timeout(400)
 
 with sync_playwright() as p:
@@ -38,7 +38,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     goto_home(pg)
     body = pg.locator("body").inner_text()
-    step("W1 网页版启动并载入内置题库 3164 题", "3164" in body, body[:80].replace("\n", " "))
+    step("W1 网页版启动并载入内置题库 5193 题", "5193" in body, body[:80].replace("\n", " "))
     step("W2 网页版不添加 native 标记（原生适配层只在壳内生效）", pg.evaluate("document.documentElement.className") == "", pg.evaluate("document.documentElement.className"))
     pg.evaluate("location.hash = '#/me/about'"); pg.wait_for_timeout(1800)
     about = pg.locator("body").inner_text()
@@ -78,7 +78,7 @@ with sync_playwright() as p:
     cls = pg2.evaluate("document.documentElement.className")
     step("N1 原生壳内添加 native-ios / native-app 标记", ("native-ios" in cls) and ("native-app" in cls), cls)
     body2 = pg2.locator("body").inner_text()
-    step("N1 原生壳内页面正常渲染并载入 3164 题", "3164" in body2, body2[:80].replace("\n", " "))
+    step("N1 原生壳内页面正常渲染并载入 5193 题", "5193" in body2, body2[:80].replace("\n", " "))
     step("N1 原生壳内无 JS 报错", len(errs2) == 0, errs2[:2])
     # 原生导出：Filesystem 模块在 mock 下不可用 → saveNativeText 返回 false → 调用方回退下载
     pg2.evaluate("location.hash = '#/me/data'"); pg2.wait_for_timeout(1800)

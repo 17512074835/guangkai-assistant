@@ -24,7 +24,7 @@ def enter_local(pg, wait_questions=True):
         pg.locator("button", has_text="先直接体验").click(); pg.wait_for_timeout(1500)
     if wait_questions:
         for _ in range(60):
-            if "3164" in pg.locator("body").inner_text(): break
+            if "5193" in pg.locator("body").inner_text(): break
             pg.wait_for_timeout(500)
 
 def idb_counts(pg):
@@ -69,7 +69,7 @@ with sync_playwright() as p:
     pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append("S1:" + str(e)[:160]))
     enter_local(pg)
     before = idb_counts(pg)
-    step("S1 前置：设备已有内置题库 10 门 3164 题", before.get('courses') == 10 and before.get('questions') == 3164, before)
+    step("S1 前置：设备已有内置题库 13 门 5193 题", before.get('courses') == 13 and before.get('questions') == 5193, before)
     bk = build_backup_with_learning()
     fpath = os.path.join(ROOT, 'testdata', '_v124_s1_backup.json')
     json.dump(bk, open(fpath, 'w', encoding='utf-8'), ensure_ascii=False)
@@ -84,7 +84,7 @@ with sync_playwright() as p:
     step("S1 已有课程导入：刷题轮次 1 条恢复", after.get('rounds') == 1, after)
     step("S1 已有课程导入：模拟考试 1 场恢复", after.get('exams') == 1, after)
     step("S1 已有课程导入：核查 1 / 平台答案 1 恢复", after.get('verifications') == 1, after)
-    step("S1 课程/题目数量不变（10 / 3164）", after.get('courses') == 10 and after.get('questions') == 3164, after)
+    step("S1 课程/题目数量不变（13 / 5193）", after.get('courses') == 13 and after.get('questions') == 5193, after)
     # 再导一次：不重复
     with pg.expect_file_chooser() as fc:
         pg.locator("label.list-row", has_text="从 JSON 备份恢复").click()
@@ -103,7 +103,7 @@ with sync_playwright() as p:
     intact = pg.evaluate("""async () => await new Promise((res) => { const r = indexedDB.open('guangkai-assistant'); r.onsuccess = () => { const db = r.result; const tx = db.transaction(['questions']); const all = tx.objectStore('questions').getAll(); all.onsuccess = () => { const qs = all.result; res({ n: qs.length, h: qs.slice(0, 50).map(x => x.id + '|' + x.correctAnswer).join(',') }); }; }; })""")
     src_map = {q['id']: q['correctAnswer'] for q in bk['questions']}
     got_map = dict(x.split('|', 1) for x in intact['h'].split(','))
-    step("S1 题库题目 ID 与答案保持原样", intact['n'] == 3164 and all(src_map.get(k) == v for k, v in got_map.items()), f"{intact['n']} / {len(got_map)} 条样本一致")
+    step("S1 题库题目 ID 与答案保持原样", intact['n'] == 5193 and all(src_map.get(k) == v for k, v in got_map.items()), f"{intact['n']} / {len(got_map)} 条样本一致")
     ctx.close()
 
     # ============ S2：PWA 离线首次启动 + 欢迎页数量 ============
@@ -121,7 +121,7 @@ with sync_playwright() as p:
     pg2.evaluate("""async () => await new Promise((res) => { const r = indexedDB.deleteDatabase('guangkai-assistant'); r.onsuccess = r.onerror = r.onblocked = () => res(true); })""")
     ctx2.set_offline(True)
     pg2.goto(U, wait_until="domcontentloaded"); pg2.wait_for_timeout(800)
-    # 立即快速采样欢迎页统计，确认空库时不出现写死的 10 / 3164
+    # 立即快速采样欢迎页统计，确认空库时不出现写死的 10 / 5193
     samples = []
     for _ in range(25):
         try:
@@ -130,19 +130,19 @@ with sync_playwright() as p:
             pass
         pg2.wait_for_timeout(100)
     saw_real = any(("—" in s) or ("0门" in s) or ("0道" in s) for s in samples)
-    # 自动载入内置题库很快（SW 缓存），可能采样时已是真实 3164；两种都说明不是写死的 10/3164 占位
-    _loaded_real = bool(samples) and all("—" not in s for s in samples if s) and any("3164" in s for s in samples if s)
-    step("S2 离线空库时欢迎页统计为真实值（空库显示 — / 0 或已自动载入真实 3164）", saw_real or _loaded_real, "samples: " + str([s for s in samples if s][:3]))
+    # 自动载入内置题库很快（SW 缓存），可能采样时已是真实 5193；两种都说明不是写死的 10/5193 占位
+    _loaded_real = bool(samples) and all("—" not in s for s in samples if s) and any("5193" in s for s in samples if s)
+    step("S2 离线空库时欢迎页统计为真实值（空库显示 — / 0 或已自动载入真实 5193）", saw_real or _loaded_real, "samples: " + str([s for s in samples if s][:3]))
     if pg2.locator("button", has_text="先直接体验").count():
         pg2.locator("button", has_text="先直接体验").click(); pg2.wait_for_timeout(1500)
     for _ in range(60):
         c2 = idb_counts(pg2)
-        if c2.get('questions') == 3164 and c2.get('courses') == 10: break
+        if c2.get('questions') == 5193 and c2.get('courses') == 13: break
         pg2.wait_for_timeout(500)
     c2 = idb_counts(pg2)
-    step("S2 离线首次启动自动载入内置题库（10 门 3164 题）", c2.get('courses') == 10 and c2.get('questions') == 3164, c2)
+    step("S2 离线首次启动自动载入内置题库（13 门 5193 题）", c2.get('courses') == 13 and c2.get('questions') == 5193, c2)
     home = pg2.locator("body").inner_text()
-    step("S2 离线首次启动首页显示真实 3164 题", "3164 题里找题" in home, home[:100].replace("\n", " "))
+    step("S2 离线首次启动首页显示真实 5193 题", "5193 题里找题" in home, home[:100].replace("\n", " "))
     ctx2.set_offline(False)
     ctx2.close()
 

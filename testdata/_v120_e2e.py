@@ -37,7 +37,7 @@ with sync_playwright() as p:
     # ---------- 欢迎页 ----------
     body = pg.locator("body").inner_text()
     step("首次打开显示欢迎页（Logo/名称/欢迎语/登录/注册/本地模式）", "广开智能答题助手" in body and "登录账号" in body and "注册账号" in body and "先直接体验（本地模式）" in body and "欢迎" in body, body[:60].replace("\n", " "))
-    step("欢迎页显示课程/题目数（内置 10 门 3164 题）", "3164" in body and "10" in body)
+    step("欢迎页显示课程/题目数（内置 13 门 5193 题）", "5193" in body and "13" in body)
     pg.screenshot(path=r"D:\期末练习\v12_e2e_welcome.png")
     # 登录入口 → 登录面板（不登录，返回）
     pg.locator("button", has_text="登录账号").click(); pg.wait_for_timeout(500)
@@ -67,7 +67,7 @@ with sync_playwright() as p:
     step("退出登录后本地数据保留，账号区变为未登录", "未登录" in pg.locator("body").inner_text() and "本地数据" in pg.locator("body").inner_text() or "本地模式" in pg.locator("body").inner_text())
     # 回首页（底部导航）
     pg.locator("nav.tabbar button", has_text="首页").click(); pg.wait_for_timeout(800)
-    step("退出后首页正常（未登录也全部功能可用）", "今日学习目标" in pg.locator("body").inner_text() and "3164" in pg.locator("body").inner_text())
+    step("退出后首页正常（未登录也全部功能可用）", "今日学习目标" in pg.locator("body").inner_text() and "5193" in pg.locator("body").inner_text())
 
     # ---------- 五个一级页面 ----------
     tabs = ["首页", "学习", "冒险", "成长", "我的"]
@@ -114,7 +114,11 @@ with sync_playwright() as p:
     # 进课程详情（三级页）
     cards = pg.locator(".course-card")
     if cards.count() > 0:
-        cards.nth(cards.count() - 1).locator(".course-main").click() if cards.nth(cards.count() - 1).locator(".course-main").count() else cards.nth(cards.count() - 1).click()
+        # 课程变多（13 门）：点滚动后仍在视口内的卡片，避免 Playwright 自动滚屏污染 y_before
+        vis_idx = pg.evaluate("() => { const els=[...document.querySelectorAll('.course-card')]; const vh=window.innerHeight; return els.findIndex(e=>{const r=e.getBoundingClientRect(); return r.top>=0 && r.bottom<=vh;}); }")
+        if vis_idx is None or vis_idx < 0: vis_idx = 0
+        c0 = cards.nth(vis_idx)
+        c0.locator(".course-main").click() if c0.locator(".course-main").count() else c0.click()
         pg.wait_for_timeout(1200)
         step("进入课程详情（三级页）", pg.locator(".back-btn").count() >= 1 and "课程详情" in pg.locator("body").inner_text() or pg.locator(".back-btn").count() >= 1, pg.url.split("#")[-1])
         pg.evaluate("window.scrollTo(0, 400)"); pg.wait_for_timeout(400)
@@ -125,7 +129,7 @@ with sync_playwright() as p:
     # 题目搜索：输搜索词 → 进题目详情？→ 返回筛选保留（用搜索页 + 进"答这道题"后返回）
     pg.locator("nav.tabbar button", has_text="学习").click(); pg.wait_for_timeout(900)
     pg.locator(".hub-item", has_text="题库质量管理").click(); pg.wait_for_timeout(1300)
-    step("进入题库质量管理（二级页，功能保持 v1.1）", "题库质量管理" in pg.locator("h1").inner_text() and "3164" in pg.locator("body").inner_text())
+    step("进入题库质量管理（二级页，功能保持 v1.1）", "题库质量管理" in pg.locator("h1").inner_text() and "5193" in pg.locator("body").inner_text())
     pg.locator(".list-row", has_text="进入答案审核中心").click(); pg.wait_for_timeout(1300)
     step("质量页 → 答案审核中心跳转正常", "答案审核中心" in pg.locator("h1").inner_text())
     pg.locator(".back-btn").first.click(); pg.wait_for_timeout(1000)

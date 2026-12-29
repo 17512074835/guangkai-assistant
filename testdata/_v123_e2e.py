@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v1.2.3 端到端：首页品牌顶栏（无内部 id）、title-chest 不再显示英文、10 门 3164 题载入、增量同步、五页面统一、多端。"""
+"""v1.2.3 端到端：首页品牌顶栏（无内部 id）、title-chest 不再显示英文、10 门 5193 题载入、增量同步、五页面统一、多端。"""
 import io, sys
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 from playwright.sync_api import sync_playwright
@@ -17,7 +17,7 @@ def enter(pg):
     if pg.locator(".welcome-page").count():
         pg.locator("button", has_text="先直接体验").click(); pg.wait_for_timeout(1500)
     for _ in range(60):
-        if "3164" in pg.locator("body").inner_text(): break
+        if "5193" in pg.locator("body").inner_text(): break
         pg.wait_for_timeout(500)
 
 with sync_playwright() as p:
@@ -27,14 +27,14 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     enter(pg)
     body = pg.locator("body").inner_text()
-    step("首次打开欢迎页：10 门 3164 题", "3164" in body and "10" in body, body[:90].replace("\n", " | "))
+    step("首次打开欢迎页：10 门 5193 题", "5193" in body and "10" in body, body[:90].replace("\n", " | "))
     step("首页无 title-chest / 内部英文 id", "title-chest" not in body and "title-default" not in body and "frame-star" not in body)
     # 品牌顶栏
     step("首页左上角是品牌 Logo + 广开智能答题助手", pg.locator(".home-brand-logo").count() == 1 and "广开智能答题助手" in pg.locator(".home-brand-name").inner_text(), pg.locator(".home-brand").inner_text().replace("\n", " | ")[:60])
     step("首页顶部保留消息/积分/设置/头像入口", pg.locator(".home-top-right .home-user-mini").count() == 1 and pg.locator(".home-top-right .home-coins").count() == 1 and pg.locator(".home-top-right .icon-btn").count() >= 2)
     pg.screenshot(path=r"D:\期末练习\v123_home.png")
     # 首页数据
-    step("首页统计 3164 题里找题", "3164 题里找题" in pg.locator("body").inner_text())
+    step("首页统计 5193 题里找题", "5193 题里找题" in pg.locator("body").inner_text())
     # 五个一级页面
     tabs = ["学习", "冒险", "成长", "我的", "首页"]
     ok = True
@@ -70,13 +70,13 @@ with sync_playwright() as p:
     # 模拟老用户：删掉形势与政策课程 + 删掉内置标记 → 刷新后自动补齐
     res = pg.evaluate("""async () => { return await new Promise((resolve) => { const req = indexedDB.open('guangkai-assistant'); req.onsuccess = () => { const db = req.result; let removedC = 0, removedQ = 0; const tx = db.transaction(['courses', 'questions'], 'readwrite'); const cs = tx.objectStore('courses'); const qs = tx.objectStore('questions'); let cid = null; cs.openCursor().onsuccess = (e) => { const c = e.target.result; if (c) { if (c.value.name === '形势与政策') { cid = c.value.id; cs.delete(c.key); removedC++; } c.continue(); } }; const qcur = qs.openCursor(); qcur.onsuccess = (e) => { const q = e.target.result; if (q) { if (q.value.source === 'PDF：形势与政策（专）.pdf') { qs.delete(q.key); removedQ++; } q.continue(); } }; tx.oncomplete = () => resolve({ removedC, removedQ }); tx.onerror = () => resolve({ err: String(tx.error) }); }; req.onerror = () => resolve({ err: 'open' }); }); }""")
     print("   removed for old-user sim:", res, flush=True)
-    pg.evaluate("localStorage.removeItem('gk-builtin-bank-v123'); localStorage.setItem('gk-builtin-autoloaded', '1')")
+    pg.evaluate("localStorage.removeItem('gk-builtin-bank-v150'); localStorage.setItem('gk-builtin-autoloaded', '1')")
     pg.reload(wait_until="domcontentloaded"); pg.wait_for_timeout(5000)
     pg.locator("nav.tabbar button", has_text="首页").click(); pg.wait_for_timeout(1500)
     for _ in range(30):
-        if "3164" in pg.locator("body").inner_text(): break
+        if "5193" in pg.locator("body").inner_text(): break
         pg.wait_for_timeout(700)
-    step("老用户自动补齐「形势与政策」并回到 10 门 3164 题", "3164" in pg.locator("body").inner_text() and "3164 题里找题" in pg.locator("body").inner_text(), pg.locator("body").inner_text()[:80].replace("\n", " | "))
+    step("老用户自动补齐「形势与政策」并回到 13 门 5193 题", "5193" in pg.locator("body").inner_text() and "5193 题里找题" in pg.locator("body").inner_text(), pg.locator("body").inner_text()[:80].replace("\n", " | "))
     # 新课程可进入
     pg.locator("nav.tabbar button", has_text="学习").click(); pg.wait_for_timeout(900)
     pg.locator(".hub-item", has_text="全部课程").click(); pg.wait_for_timeout(1200)

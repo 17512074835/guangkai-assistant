@@ -27,7 +27,7 @@ def enter(pg):
     if pg.locator("button", has_text="先直接体验").count():
         pg.locator("button", has_text="先直接体验").click(); pg.wait_for_timeout(1200)
     for _ in range(60):
-        if "3164" in pg.locator("body").inner_text(): break
+        if "5193" in pg.locator("body").inner_text(): break
         pg.wait_for_timeout(400)
 
 with sync_playwright() as p:

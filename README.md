@@ -1,4 +1,4 @@
-# 广开智能答题助手  v1.4.4
+# 广开智能答题助手  v1.5.0
 
 广东开放大学学习者的刷题 PWA：课程管理、独立题库、PDF 导入、随机刷题、错题本、模拟考试、答案核查、每日打卡与奖励、学习冒险乐园（宠物 / 宝箱 / 挑战赛 / 冒险地图 / AI 学习伙伴 / 年度报告）与备份恢复。
 
@@ -13,6 +13,15 @@
 - 五个一级页面（首页 / 学习 / 冒险 / 成长 / 我的）各自可选背景：默认 / 内置素材 / 渐变 / 纯色 / 上传图片，支持「全部页面统一」和逐页覆盖（单页优先，未单独设置回退统一背景）；存在 `profile.pageBackgrounds`，随备份 v7 与云同步保存；设置页「页面背景」入口跳到「头像与背景」页的页面背景区块；App 进程内切换一级页自动切换背景（`applyPageBackground`）
 - 云同步：合并引擎（`src/lib/sync.ts`）与 `cloud.ts` 保持现状；未配置 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` 时仍为本地账号模式，SyncPage 明确显示未配置与配置方法；配置后登录云端账号即可使用
 - 版本号 1.4.0（`src/version.ts`、`package.json`、`README`、关于页、iOS 工程 MARKETING_VERSION 1.4.0 / CURRENT_PROJECT_VERSION 140）；新增 `src/lib/v140.test.ts`（21 条）、`src/db/v140.test.ts`（9 条）、`testdata/_v140_e2e.py`（21 项）；题库 10 门 3164 题、题目 ID 与答案、学习记录未变
+
+## v1.5.0 并入工商企业管理题库（2026-12-30）
+
+- 并入 `E:/zcbks/工商企业管理题库.xlsx`（6 门课 3430 行原始数据）：去重、清掉 388 组重复的选项顺序变体、跳过答案有分歧的 20 题与残缺/重复选项的 29 题、与现有题库题干相同但答案不同的 8 题不动
+- 新增 3 门课程：供应链管理 486 题、现代企业管理 502 题、生产与运作管理 582 题；已有课程补题：财务管理 +288、客户服务管理 +71、人力资源 +100
+- 内置题库从 10 门 3164 题 → 13 门 5193 题；新题 id 用 uuid，createdAt=导入时间，verificationStatus=source-answer；原有 3164 题 ID/答案/学习记录未动
+- 题干清洗：去掉考试系统日期/「答题结束·答案已保存」前缀与题号前缀；「彩蛋」占位还原成（ ）；判断题统一 对/错
+- 冲突/跳过清单在 `data/zcbks-conflicts.json`；导入脚本 `testdata/_zcbks_import.py`
+- 版本号 1.5.0（`src/version.ts`、`package.json`、`package-lock.json`、README、changelog）
 
 ## v1.4.4 错题 5 次掌握 + 选完自动下一题（2026-12-28）
 

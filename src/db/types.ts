@@ -29,6 +29,8 @@ export interface Course {
   id: string
   name: string
   description: string
+  /** v1.6.0：重点课程标星（🌟 置顶显示） */
+  starred?: boolean
   createdAt: number
   updatedAt: number
 }
@@ -113,6 +115,8 @@ export interface Round {
   status: 'in_progress' | 'finished'
   startedAt: number
   finishedAt?: number
+  /** v1.6.0：中途退出后可恢复的轮次（按科目顺序刷题/错题复习）；知识点专项、冒险、单题不标 */
+  resumable?: boolean
 }
 
 // ---------------- 模拟考试 ----------------

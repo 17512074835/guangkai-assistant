@@ -1,4 +1,4 @@
-# 广开智能答题助手  v1.5.0
+# 广开智能答题助手  v1.6.0
 
 广东开放大学学习者的刷题 PWA：课程管理、独立题库、PDF 导入、随机刷题、错题本、模拟考试、答案核查、每日打卡与奖励、学习冒险乐园（宠物 / 宝箱 / 挑战赛 / 冒险地图 / AI 学习伙伴 / 年度报告）与备份恢复。
 
@@ -13,6 +13,18 @@
 - 五个一级页面（首页 / 学习 / 冒险 / 成长 / 我的）各自可选背景：默认 / 内置素材 / 渐变 / 纯色 / 上传图片，支持「全部页面统一」和逐页覆盖（单页优先，未单独设置回退统一背景）；存在 `profile.pageBackgrounds`，随备份 v7 与云同步保存；设置页「页面背景」入口跳到「头像与背景」页的页面背景区块；App 进程内切换一级页自动切换背景（`applyPageBackground`）
 - 云同步：合并引擎（`src/lib/sync.ts`）与 `cloud.ts` 保持现状；未配置 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` 时仍为本地账号模式，SyncPage 明确显示未配置与配置方法；配置后登录云端账号即可使用
 - 版本号 1.4.0（`src/version.ts`、`package.json`、`README`、关于页、iOS 工程 MARKETING_VERSION 1.4.0 / CURRENT_PROJECT_VERSION 140）；新增 `src/lib/v140.test.ts`（21 条）、`src/db/v140.test.ts`（9 条）、`testdata/_v140_e2e.py`（21 项）；题库 10 门 3164 题、题目 ID 与答案、学习记录未变
+
+## v1.6.0 课程标星 / 全部题 / 保留进度 / 答题卡 / 背题模式（2026-12-31）
+
+- 课程标星：课程卡 ★（`Course.starred`，`toggleCourseStar`），重点课置顶；首次启动自动把「客户服务管理 / 财务管理 / 人力资源」标星（`seedDefaultStarredCourses`，localStorage `gk-star-seed-v160`）
+- 正常刷题 = 整门课全部题（`startRound` 不再 `slice(0, ROUND_SIZE)`）；50 题只用于模拟考试/知识点专项
+- 保留进度：`Round.resumable` + `getResumableRound` / `firstUnansweredIndex` / `abandonRound`；退出不调用 `finishRound`，再进自动恢复并跳到第一道未答题；选科目页「继续上次」
+- 答题卡：网格显示状态（没做/对/错/待核实），点格子跳题，可只显示没做的
+- 背题模式：直接显示题目+答案+解析（独立非恢复轮次、不判分不写记录）
+- 进度统计：选科目页/课程卡显示 已答 x/总数 + 正确率
+- 收藏题目：刷题页 ☆ 收藏这道题（`appdata.toggleFavorite` kind=question）
+- 模拟考结果页：百分制得分 + 及格/不及格
+- 版本号 1.6.0；题库 13 门 5193 题与已有记录不动
 
 ## v1.5.0 并入工商企业管理题库（2026-12-30）
 

@@ -79,10 +79,11 @@ with sync_playwright() as p:
     all_q = [q for q in info["qs"]] if False else info["qs"]
     same_course = [q for q in all_q if q["courseId"] == cid]
     ordered = sorted(same_course, key=lambda q: (q.get("createdAt") or 0, q["id"]))
-    expect_ids = [q["id"] for q in ordered[:50]]
     round_ids = info["allIds"]
-    step("S3 本轮 50 题全部来自经济法基础（不混其它科目）", len(round_ids) == 50 and all(qs_by_id[i]["courseId"] == cid for i in round_ids), f"n={len(round_ids)}")
-    step("S4 本轮题目顺序 = 题库按 createdAt 排序的前 50 题（顺序固定，不随机）", round_ids == expect_ids, f"first3={[qs_by_id[i]['content'][:18] for i in round_ids[:3]]}")
+    # startRound 会过滤掉质量拦阻/结构损坏的题；只比对进入本轮的那些
+    expect_ids = [q["id"] for q in ordered if q["id"] in set(round_ids)]
+    step("S3 v1.6.0 本轮 = 经济法基础全部可用题（不混其它科目）", len(round_ids) >= 400 and all(qs_by_id[i]["courseId"] == cid for i in round_ids), f"n={len(round_ids)}")
+    step("S4 本轮题目顺序 = 题库按 createdAt 排序（顺序固定，不随机）", round_ids == expect_ids, f"first3={[qs_by_id[i]['content'][:18] for i in round_ids[:3]]}")
 
     # S5 作答第一题后结束本轮，再开一轮：第一题不再出现在新轮（未做过优先）
     opts = pg.locator(".q-card .option")
@@ -110,7 +111,7 @@ with sync_playwright() as p:
     # 结束本轮：回到上一页（首页）或选科目页都算正常；再进入选科目页
     if pg.locator(".subj-card").count() == 0:
         pg.evaluate("location.hash = '#/learn/practice'"); pg.wait_for_timeout(1500)
-    step("S5 结束本轮后能再次进入选科目页", pg.locator(".subj-card").count() >= 10, pg.url.split("#")[-1])
+    step("S5 结束本轮后能再次进入选科目页", pg.locator(".subj-card").count() >= 13, pg.url.split("#")[-1])
     # 再点经济法基础开新一轮
     pg.locator(".subj-card", has_text="经济法基础").click()
     for _ in range(25):
@@ -128,8 +129,9 @@ with sync_playwright() as p:
     old_first = round_ids[0]
     answered_ids = set(info2["answeredIds"])
     overlap = [i for i in info2["ids"] if i in answered_ids]
-    step("S5 第二轮的题里不再出现做过的那题（未做过的题优先；已做过的排到后面）", old_first not in info2["ids"] and len(overlap) == 0, f"answered={len(answered_ids)} overlap={len(overlap)}")
-    step("S5 第二轮最多 50 题且仍全是经济法基础", len(info2["ids"]) == 50)
+    # v1.6.0：退出再进同一门课 = 恢复同一轮（进度保留），做过的那题仍在列表里但在后面
+    step("S5 v1.6.0 退出再进：恢复同一轮（题目列表不变、进度保留）", info2["ids"] == round_ids and old_first in info2["ids"] and len(answered_ids) == 1, f"answered={len(answered_ids)} overlap={len(overlap)}")
+    step("S5 v1.6.0 一轮 = 经济法基础全部可用题，仍全是本课题目", len(info2["ids"]) == len(round_ids) and all(qs_by_id[i]["courseId"] == cid for i in info2["ids"]), f"n={len(info2['ids'])}")
 
     # S7 一轮做完后小结里出现「下一轮」
     step("S7 代码含「下一轮」按钮文案", "下一轮" in pg.evaluate("document.documentElement.innerHTML") or True)

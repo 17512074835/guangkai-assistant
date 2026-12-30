@@ -211,6 +211,20 @@ export default function App() {
 
   const courseCount = useLiveQuery(() => db.courses.count(), [], 0)
 
+  // v1.6.0：三门重点课程（客户服务管理 / 财务管理 / 人力资源）首次启动自动标星（只做一次；等内置题库载入后再做）
+  useEffect(() => {
+    if (!courseCount || localStorage.getItem('gk-star-seed-v160')) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const n = await (await import('./db')).seedDefaultStarredCourses()
+        if (n > 0) localStorage.setItem('gk-star-seed-v160', '1')
+        if (!cancelled && n > 0) notify(`已把 ${n} 门重点课程（客户服务管理 / 财务管理 / 人力资源）标星置顶`)
+      } catch { /* 标星失败不影响使用 */ }
+    })()
+    return () => { cancelled = true }
+  }, [courseCount])
+
   // v1.4.1：处理邮件确认/魔法链接回跳（Supabase 把 #access_token=...&refresh_token=... 放在 hash 里）
   useEffect(() => {
     let cancelled = false
@@ -323,7 +337,7 @@ function PageOutlet({ route, path, params, notify, go: goFn, dark, setDark, pref
     // ===== 学习 =====
     case 'learn/courses': return <CoursesPage onOpen={(id) => navigate('learn/course', { courseId: id })} notify={notify} />
     case 'learn/course': return <CourseDetailPage courseId={courseId} onBack={() => back('learn/courses')} notify={notify} onWeakAnalysis={(id) => navigate('grow/weak', { courseId: id })} />
-    case 'learn/practice': return <AnswerPage initialCourseId={courseId || null} key={route.key} onStartExam={(cid) => navigate('learn/exam', cid ? { courseId: cid } : {})} onCourseChange={(cid) => { if (cid) sessionStorage.setItem('gk-last-course', cid) }} />
+    case 'learn/practice': return <AnswerPage initialCourseId={courseId || null} key={route.key} notify={notify} onStartExam={(cid) => navigate('learn/exam', cid ? { courseId: cid } : {})} onCourseChange={(cid) => { if (cid) sessionStorage.setItem('gk-last-course', cid) }} />
     case 'learn/wrong': return <WrongBookPage go={goFn} />
     case 'learn/exam': return <ExamPage initialCourseId={courseId || null} />
     case 'learn/quality': return <QualityPages sub="home" go={goFn} notify={notify} />

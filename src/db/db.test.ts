@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import 'fake-indexeddb/auto'
 import {
   addCourse, updateCourse, deleteCourse, addQuestion, findDuplicateQuestion,
-  startRound, submitAnswer, finishRound, ROUND_SIZE, exportAll, importBackup, validateBackup,
+  startRound, submitAnswer, finishRound, exportAll, importBackup, validateBackup,
   InvalidBackupError, DuplicateNameError, db as appDb, shuffle,
 } from './index'
 
@@ -67,21 +67,21 @@ describe('课程管理', () => {
   })
 })
 
-describe('随机抽题', () => {
-  it('题库超过 50 时抽 50 道且不重复、属于本课程', async () => {
+describe('顺序刷题（v1.6.0：正常刷题 = 这门课的全部题）', () => {
+  it('题库超过 50 时不再切 50 题，而是整门课全部（80 题）且不重复、属于本课程', async () => {
     const a = await addCourse({ name: '课程A' })
     const b = await addCourse({ name: '课程B' })
     for (let i = 1; i <= 80; i++) await mkQ(a.id, i)
     for (let i = 1; i <= 20; i++) await mkQ(b.id, i)
     const { round, poolSize } = await startRound(a.id)
     expect(poolSize).toBe(80)
-    expect(round.questionIds).toHaveLength(ROUND_SIZE)
-    expect(new Set(round.questionIds).size).toBe(ROUND_SIZE)
+    expect(round.questionIds).toHaveLength(80)
+    expect(new Set(round.questionIds).size).toBe(80)
     const qs = await appDb.questions.bulkGet(round.questionIds)
     expect(qs.every((q) => q && q.courseId === a.id)).toBe(true)
   })
 
-  it('题库不足 50 时全部抽取，不混入其他课程', async () => {
+  it('全部抽取，不混入其他课程', async () => {
     const a = await addCourse({ name: '课程A' })
     const b = await addCourse({ name: '课程B' })
     for (let i = 1; i <= 30; i++) await mkQ(a.id, i)
@@ -103,22 +103,21 @@ describe('随机抽题', () => {
     const order = (qs as any[]).map((q) => q.createdAt)
     expect([...order].sort((x, y) => x - y)).toEqual(order)
   })
-  it('v1.4.2 顺序刷题：做过的题排到后面，下一次从没做过的题开始（一轮轮往后推，覆盖全题库）', async () => {
+  it('v1.6.0 做过的题排到后面：全部题按「没做过→做过」排序（仍覆盖全题库）', async () => {
     const a = await addCourse({ name: '课程A' })
     for (let i = 1; i <= 80; i++) await mkQ(a.id, i)
     const first = await startRound(a.id)
-    expect(first.round.questionIds).toHaveLength(ROUND_SIZE)
-    // 把第一轮的前 10 题都答了
-    for (const qid of first.round.questionIds.slice(0, 10)) {
+    expect(first.round.questionIds).toHaveLength(80)
+    const answeredIds = first.round.questionIds.slice(0, 10)
+    for (const qid of answeredIds) {
       await submitAnswer({ courseId: a.id, questionId: qid, userAnswer: 'A' })
     }
     const second = await startRound(a.id)
-    // 第二轮不应再出现刚做过的那 10 题
-    for (const qid of first.round.questionIds.slice(0, 10)) expect(second.round.questionIds).not.toContain(qid)
-    // 第二轮出的是原顺序里第 51..80 题 + 还没做的剩余？实际上是 80 题中有 10 题做过：未做过的是 70 题里排前 50
+    expect(second.round.questionIds).toHaveLength(80)
+    for (const qid of answeredIds) expect(second.round.questionIds.slice(70)).toContain(qid)
     const qs2 = await appDb.questions.bulkGet(second.round.questionIds) as any[]
     expect(qs2.every((q) => q.courseId === a.id)).toBe(true)
-    expect(new Set(second.round.questionIds).size).toBe(50)
+    expect(new Set(second.round.questionIds).size).toBe(80)
   })
 })
 

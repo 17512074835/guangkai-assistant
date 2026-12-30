@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CheckCircle2, XCircle, ChevronLeft, ChevronRight, RotateCcw, Flag, ListChecks, AlertTriangle, Play } from 'lucide-react'
+import { CheckCircle2, XCircle, ChevronLeft, ChevronRight, RotateCcw, Flag, ListChecks, AlertTriangle, Play, BookOpen } from 'lucide-react'
 import { back } from '../lib/router'
-import { db, startRound, startKnowledgePointRound, submitAnswer, finishRound, ROUND_SIZE, shuffle, type JudgeResult } from '../db'
+import { db, startRound, startKnowledgePointRound, submitAnswer, finishRound, ROUND_SIZE, shuffle, getResumableRound, firstUnansweredIndex, toggleCourseStar, abandonRound, type JudgeResult } from '../db'
 import { levelQuestions } from '../db/adventure'
 import { QUESTION_TYPE_LABELS, type Question, type Round } from '../db/types'
 import { explainQuestion } from '../lib/ai'
 import { loadPrefs, playTone } from '../lib/prefs'
+import { listFavorites, toggleFavorite } from '../db/appdata'
 import { FeedbackSheet } from '../components/FeedbackSheet'
 import { QUALITY_LABELS } from '../db/quality-types'
 import { inferKnowledgePoint } from './WeakAnalysisPage'
@@ -20,6 +21,8 @@ interface Props {
   onKpHandled?: () => void
   /** 打开模拟考试（带上当前所选课程） */
   onStartExam?: (courseId: string | null) => void
+  /** v1.6.0：轻提示（课程标星等） */
+  notify?: (m: string) => void
 }
 
 function fmtTime(ms: number): string {
@@ -28,7 +31,7 @@ function fmtTime(ms: number): string {
   return `${m}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest = null, onKpHandled, onStartExam }: Props) {
+export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest = null, onKpHandled, onStartExam, notify = () => {} }: Props) {
   const [courseId, setCourseId] = useState<string | null>(initialCourseId ?? (() => { try { return sessionStorage.getItem('gk-last-course') } catch { return null } })())
   const [round, setRound] = useState<Round | null>(null)
   const [idx, setIdx] = useState(0)
@@ -36,6 +39,8 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
   const [startError, setStartError] = useState('')
   const [starting, setStarting] = useState(false)
   const [notice, setNotice] = useState('')
+  const [studyStart, setStudyStart] = useState(false)
+  const [resumeInfo, setResumeInfo] = useState<Record<string, { answered: number; total: number; idx: number }>>({})
   const handledSeq = useRef(0)
 
   useEffect(() => {
@@ -47,6 +52,7 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
   const courses = useLiveQuery(() => db.courses.orderBy('name').toArray(), [], [])
   const allQuestions = useLiveQuery(() => db.questions.toArray(), [], [])
   const wrongs = useLiveQuery(() => db.wrongQuestions.toArray(), [], [])
+  const history = useLiveQuery(() => db.answerHistory.toArray(), [], [])
 
   const counts = useMemo(() => {
     const total = new Map<string, number>()
@@ -58,13 +64,96 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
     return { total, wrongPending }
   }, [allQuestions, wrongs])
 
+  /** v1.6.0：每门课的进度（已答不重复题数 / 总题数、已判分正确率）与有没有「进行中」可恢复轮次 */
+  const progress = useMemo(() => {
+    const qCourse = new Map<string, string>()
+    const total = new Map<string, number>()
+    for (const q of allQuestions ?? []) { qCourse.set(q.id, q.courseId); total.set(q.courseId, (total.get(q.courseId) ?? 0) + 1) }
+    const per = new Map<string, { done: Set<string>; correct: number; judged: number }>()
+    for (const a of history ?? []) {
+      const cid = qCourse.get(a.questionId)
+      if (!cid) continue
+      const rec = per.get(cid) ?? { done: new Set<string>(), correct: 0, judged: 0 }
+      rec.done.add(a.questionId)
+      if (!a.pending) { rec.judged += 1; if (a.isCorrect) rec.correct += 1 }
+      per.set(cid, rec)
+    }
+    const out = new Map<string, { done: number; total: number; rate: number | null }>()
+    for (const c of courses ?? []) {
+      const rec = per.get(c.id)
+      out.set(c.id, { done: rec?.done.size ?? 0, total: total.get(c.id) ?? 0, rate: rec && rec.judged ? Math.round((rec.correct / rec.judged) * 100) : null })
+    }
+    return out
+  }, [allQuestions, history, courses])
+
+  /** v1.6.0：加载每门课有没有进行中的可恢复轮次 */
+  useEffect(() => {
+    if (round) return
+    let cancelled = false
+    void (async () => {
+      const out: Record<string, { answered: number; total: number; idx: number }> = {}
+      for (const c of courses ?? []) {
+        for (const m of ['normal', 'wrong'] as const) {
+          const r = await getResumableRound(c.id, m)
+          if (!r) continue
+          const hist = await db.answerHistory.where('roundId').equals(r.id).toArray()
+          out[c.id + ':' + m] = { answered: hist.length, total: r.questionIds.length, idx: (await firstUnansweredIndex(r)) + 1 }
+        }
+      }
+      if (!cancelled) setResumeInfo(out)
+    })()
+    return () => { cancelled = true }
+  }, [courses, round])
+
+  /** v1.6.0：重点课程（标星）排前面，其余按名字 */
+  const sortedCourses = useMemo(() => {
+    return [...(courses ?? [])].sort((a, b) => {
+      const sa = a.starred ? 0 : 1, sb = b.starred ? 0 : 1
+      if (sa !== sb) return sa - sb
+      return a.name.localeCompare(b.name, 'zh-Hans-CN')
+    })
+  }, [courses])
   const course = (courses ?? []).find((c) => c.id === courseId) ?? null
 
-  const begin = async (m: 'normal' | 'wrong' = 'normal', cid: string | null = courseId) => {
+  const begin = async (m: 'normal' | 'wrong' = 'normal', cid: string | null = courseId, opts: { restart?: boolean; study?: boolean } = {}) => {
     if (!cid || starting) return
     setStartError('')
     setStarting(true)
     try {
+      // 背题模式：独立浏览轮次（不参与进度恢复，不动正在进行的刷题进度）
+      if (opts.study) {
+        const { round: r, poolSize } = await startRound(cid, m)
+        if (r.questionIds.length === 0) { setStartError('这门课还没有题目。'); return }
+        const sr = { ...r, resumable: false }
+        await db.rounds.put(sr)
+        setMode(m); setRound(sr); setIdx(0); setStudyStart(true)
+        setNotice(`背题模式 · 共 ${poolSize} 题，直接看题目和答案（不判分）；进度不保存`)
+        return
+      }
+      // v1.6.0：中途退出的轮次保留进度 → 再点同一门课自动接着刷（restart=true 才重开）
+      if (!opts.restart) {
+        const open = await getResumableRound(cid, m)
+        if (open) {
+          const hist = await db.answerHistory.where('roundId').equals(open.id).toArray()
+          if (hist.length < open.questionIds.length) {
+            const at = await firstUnansweredIndex(open)
+            setMode(m)
+            setRound(open)
+            setIdx(at)
+            setStudyStart(!!opts.study)
+            setNotice(`已恢复上次进度：已答 ${hist.length} / ${open.questionIds.length}，从第 ${at + 1} 题继续`)
+            return
+          }
+          // 这一轮已经全部答完 → 关掉它另起一轮
+          await abandonRound(open.id)
+        }
+      } else {
+        // 重新开始：把该课程同模式的进行中轮次关掉
+        for (const mm of ['normal', 'wrong'] as const) {
+          let r = await getResumableRound(cid, mm)
+          while (r) { await abandonRound(r.id); r = await getResumableRound(cid, mm) }
+        }
+      }
       const { round: r, poolSize } = await startRound(cid, m)
       if (r.questionIds.length === 0) {
         setStartError(m === 'wrong' ? '这门课目前没有待复习的错题。' : '这门课还没有题目，请先到课程详情里添加或导入题目。')
@@ -73,7 +162,8 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
       setMode(m)
       setRound(r)
       setIdx(0)
-      setNotice(poolSize < ROUND_SIZE ? `当前题库只有 ${poolSize} 道题，本轮抽取全部 ${poolSize} 道。` : '')
+      setStudyStart(!!opts.study)
+      setNotice(`本课共 ${poolSize} 题，一次刷完；中途退出会保存进度`)
     } catch (e) {
       setStartError(e instanceof Error ? e.message : '开始失败')
     } finally {
@@ -227,52 +317,99 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
         idx={idx}
         setIdx={setIdx}
         notice={notice}
-        onExit={async () => {
-          await finishRound(round.id)
+        initialStudy={studyStart}
+        notify={notify}
+        onExit={() => {
+          // v1.6.0：退出不再结束轮次，进度保留着（下次进来接着刷）
           setRound(null)
+          setStudyStart(false)
           setNotice('')
           back('learn/practice')
         }}
         onRestart={async () => {
           await finishRound(round.id)
           setRound(null)
-          await begin(mode)
+          await begin(mode, courseId, { restart: true })
         }}
       />
     )
   }
-  // ---------- 选科目（v1.4.2：指定科目顺序刷题，不再随机） ----------
+  // ---------- 选科目（v1.4.2 指定科目顺序刷题；v1.6.0 课程标星 + 全部题 + 进度统计 + 背题模式） ----------
   const startWith = (cid: string, m: 'normal' | 'wrong' = 'normal') => {
     setCourseId(cid)
     onCourseChange?.(cid)
     void begin(m, cid)
   }
+  /** 继续上次：优先找有进行中轮次的课（按 startedAt 新的排前面不需要，取第一个即可） */
+  const resumeList = (() => {
+    const out: { cid: string; name: string; mode: 'normal' | 'wrong'; answered: number; total: number; idx: number }[] = []
+    for (const c of sortedCourses) {
+      for (const m of ['normal', 'wrong'] as const) {
+        const r = resumeInfo[c.id + ':' + m]
+        if (r) out.push({ cid: c.id, name: c.name, mode: m, ...r })
+      }
+    }
+    return out
+  })()
   return (
     <div className="page">
       <div className="page-header">
         <div>
           <h1>开始刷题</h1>
-          <p className="subtitle">选一门科目，按题库顺序一题一题刷（不再随机抽题）</p>
+          <p className="subtitle">选一门科目，按题库顺序一次刷完这门课全部题（中途退出自动保留进度）</p>
         </div>
       </div>
 
+      {resumeList.length > 0 && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="section-title" style={{ margin: '0 0 6px' }}><span>继续上次</span></div>
+          <div className="list">
+            {resumeList.slice(0, 4).map((r) => (
+              <button
+                key={r.cid + r.mode}
+                className="list-row"
+                onClick={() => { setCourseId(r.cid); onCourseChange?.(r.cid); void begin(r.mode, r.cid) }}
+              >
+                <span className="icon-badge orange"><Play size={15} /></span>
+                <div className="grow">
+                  <div className="title">{r.name} · {r.mode === 'wrong' ? '错题复习' : '顺序刷题'}</div>
+                  <div className="sub">已答 {r.answered} / {r.total} · 从第 {r.idx} 题继续</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="card">
         <div className="section-title" style={{ margin: '0 0 6px' }}><span>点一下科目，直接从这门课开始</span></div>
-        <p className="permission-hint" style={{ marginBottom: 10 }}>只出这一门科目的题，不会混入其它科目。先出没做过的题（按题库原顺序），这一轮的 {ROUND_SIZE} 题做完再点「下一轮」接着往后刷。</p>
+        <p className="permission-hint" style={{ marginBottom: 10 }}>只出这一门科目的题，不会混入其它科目。一门课<b>一次刷完全部题</b>（先出没做过的）；中途退出再进来会接着上次的题继续。点 ★ 可以标重点课程。</p>
         <div className="subj-grid">
-          {(courses ?? []).map((c) => {
+          {sortedCourses.map((c) => {
             const n = counts.total.get(c.id) ?? 0
+            const pg = progress.get(c.id)
+            const rs = resumeInfo[c.id + ':normal']
             return (
-              <button
-                key={c.id}
-                className={`subj-card ${courseId === c.id ? 'active' : ''} ${n === 0 ? 'empty' : ''}`}
-                disabled={starting || n === 0}
-                onClick={() => startWith(c.id)}
-                title={n === 0 ? '这门课还没有题目' : `从「${c.name}」开始顺序刷题`}
-              >
-                <span className="subj-name">{c.name}</span>
-                <span className="subj-meta">{n === 0 ? '暂无题目' : `${n} 题`}{counts.wrongPending.get(c.id) ? ` · 错题 ${counts.wrongPending.get(c.id)}` : ''}</span>
-              </button>
+              <div key={c.id} className={`subj-card ${courseId === c.id ? 'active' : ''} ${n === 0 ? 'empty' : ''}`}>
+                <button
+                  type="button"
+                  className="subj-star"
+                  aria-label={c.starred ? `取消 ${c.name} 重点标星` : `把 ${c.name} 标为重点工作`}
+                  aria-pressed={!!c.starred}
+                  title={c.starred ? '重点课程（点击取消）' : '标为重点课程'}
+                  onClick={async (e) => { e.stopPropagation(); const u = await toggleCourseStar(c.id); if (u.starred) notify(`「${c.name}」已标为重点课程`); else notify(`已取消「${c.name}」的标星`) }}
+                >{c.starred ? '★' : '☆'}</button>
+                <button
+                  type="button"
+                  disabled={starting || n === 0}
+                  onClick={() => startWith(c.id)}
+                  title={n === 0 ? '这门课还没有题目' : `从「${c.name}」开始顺序刷题`}
+                  style={{ width: '100%', textAlign: 'left', background: 'transparent', border: 'none', padding: 0, color: 'inherit', font: 'inherit', display: 'flex', flexDirection: 'column', gap: 3 }}
+                >
+                  <span className="subj-name">{c.starred ? '★ ' : ''}{c.name}</span>
+                  <span className="subj-meta">{n === 0 ? '暂无题目' : `${n} 题`}{pg && pg.done > 0 ? ` · 已答 ${pg.done}` : ''}{pg && pg.rate !== null ? ` · 正确率 ${pg.rate}%` : ''}{rs ? ` · 进行中 ${rs.answered}/${rs.total}` : ''}{counts.wrongPending.get(c.id) ? ` · 错题 ${counts.wrongPending.get(c.id)}` : ''}</span>
+                </button>
+              </div>
             )
           })}
         </div>
@@ -292,20 +429,28 @@ export function AnswerPage({ initialCourseId = null, onCourseChange, kpRequest =
           }}
         >
           <option value="">请选择科目</option>
-          {(courses ?? []).map((c) => (
+          {sortedCourses.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name}（{counts.total.get(c.id) ?? 0} 题）
+              {c.starred ? '★ ' : ''}{c.name}（{counts.total.get(c.id) ?? 0} 题）
             </option>
           ))}
         </select>
         {course && (
           <p className="permission-hint">
-            「{course.name}」共 {counts.total.get(course.id) ?? 0} 道题。按题库顺序出题：先出这门课还没做过的题，没做过的出完再按顺序出做过的题；本轮 {Math.min(ROUND_SIZE, counts.total.get(course.id) ?? 0)} 题。
+            「{course.name}」共 {counts.total.get(course.id) ?? 0} 道题，一次刷完全部。按题库顺序出题：先出这门课还没做过的题，没做过的出完再按顺序出做过的题。{(() => { const pg = progress.get(course.id); return pg ? ` 已完成 ${pg.done} / ${pg.total}${pg.rate !== null ? `，正确率 ${pg.rate}%` : ''}。` : '' })()}
           </p>
         )}
         <div className="sheet-actions" style={{ marginTop: 12, flexWrap: 'wrap' }}>
           <button className="btn btn-primary" disabled={!courseId || starting} onClick={() => begin('normal')}>
             <Play size={17} /> {starting ? '准备中…' : '开始刷题'}
+          </button>
+          <button
+            className="btn btn-secondary"
+            disabled={!courseId || starting}
+            onClick={() => begin('normal', null, { study: true })}
+            title="进入后直接看题目和答案，快速浏览"
+          >
+            <BookOpen size={17} /> 背题模式
           </button>
           <button
             className="btn btn-secondary"
@@ -345,6 +490,8 @@ function RoundView({
   notice,
   onExit,
   onRestart,
+  initialStudy = false,
+  notify = () => {},
 }: {
   round: Round
   idx: number
@@ -352,6 +499,8 @@ function RoundView({
   notice: string
   onExit: () => void
   onRestart: () => void
+  initialStudy?: boolean
+  notify?: (m: string) => void
 }) {
   const total = round.questionIds.length
   const qid = round.questionIds[idx]
@@ -379,6 +528,13 @@ function RoundView({
   const autoSubmittedFor = useRef('')
   /** v1.4.3：每次作答完成 +1，触发「自动跳到下一题」的 effect（用 state 保证一定触发重渲染） */
   const [advanceTick, setAdvanceTick] = useState(0)
+  /** v1.6.0：背题模式（直接显示题目和答案，不判分） */
+  const [study, setStudy] = useState(!!initialStudy)
+  /** v1.6.0：答题卡（网格显示每题状态，点格子跳题；可只看没做的） */
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [sheetOnlyUndone, setSheetOnlyUndone] = useState(false)
+  /** v1.6.0：收藏本题 */
+  const [favQ, setFavQ] = useState(false)
   /** 题目区字号（设置页可调）由 --q-font-scale 控制，这里保留一个快捷缩放按钮 */
   const cycleFont = () => {
     const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--q-font-scale')) || 1
@@ -444,9 +600,16 @@ function RoundView({
     setError('')
   }, [qid, histMap])
 
+  useEffect(() => {
+    let cancelled = false
+    void listFavorites().then((fs) => { if (!cancelled) setFavQ(fs.some((f) => f.kind === 'question' && f.refId === qid)) })
+    return () => { cancelled = true }
+  }, [qid])
+
   // v1.4.3：单选/判断题，点选项即自动提交（多选仍要点「提交答案」，简答/填空仍走自评）
   useEffect(() => {
     if (!question) return
+    if (study) return
     if (autoNextPref === false) return
     if (result !== null || submitting || grading !== null) return
     const qt = question.type
@@ -460,7 +623,7 @@ function RoundView({
 
   // v1.4.3：刚作答完的题 → 短暂展示结果后自动跳到下一题（最后一题/未开启/暂停时不跳）
   useEffect(() => {
-    if (!advanceTick || autoNextPref === false) return
+    if (study || !advanceTick || autoNextPref === false) return
     if (paused || grading !== null) return
     if (idx >= total - 1) { advancePending.current = false; return }
     const t = window.setTimeout(() => {
@@ -576,12 +739,28 @@ function RoundView({
   const correctKeys = q.type === 'judge' ? [q.correctAnswer] : (q.correctAnswer.match(/[A-H]/g) ?? [])
   const pending = q.verificationStatus === 'unverified' || !q.correctAnswer.trim() || q.qualityStatus === 'pending-verify'
 
+  /** v1.6.0：答题卡格子状态 */
+  const sheetState = (id: string): 'undone' | 'correct' | 'wrong' | 'pending' => {
+    const a = histMap.get(id)
+    if (!a) return 'undone'
+    if (a.pending) return 'pending'
+    return a.isCorrect ? 'correct' : 'wrong'
+  }
+  const undoneIds = round.questionIds.filter((id) => !histMap.has(id))
+  /** v1.6.0：跳题 */
+  const jumpTo = (n: number) => { setIdx(n); setPaused(false) }
+  const toggleFavoriteQ = async () => {
+    const on = await toggleFavorite({ kind: 'question', refId: q.id, title: q.content.slice(0, 40), meta: { courseId: q.courseId } })
+    setFavQ(on)
+    notify(on ? '已收藏这道题（我的 → 收藏里可看）' : '已取消收藏这道题')
+  }
+
   return (
     <div className="page">
       {/* 顶部：进度 + 计时 */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
         <button className="back-btn" onClick={onExit}>
-          <ChevronLeft size={20} /> 结束本轮
+          <ChevronLeft size={20} /> 结束本轮（保留进度）
         </button>
         <div className="chip">
           <ListChecks size={14} /> 第 {idx + 1} / {total} 题
@@ -590,6 +769,8 @@ function RoundView({
       </div>
       <div className="q-toolbar">
         <button className="btn btn-secondary btn-sm" onClick={cycleFont} title="切换题目字号">A± 字号</button>
+        <button className="btn btn-secondary btn-sm" onClick={() => setSheetOpen(true)} title="查看答题卡">答题卡 {doneCount}/{total}</button>
+        <button className={`btn btn-sm ${study ? 'btn-primary' : 'btn-secondary'}`} onClick={() => { setStudy((v) => !v); setPaused(false) }} title="背题模式：直接看题目和答案">{study ? '背题中' : '背题模式'}</button>
         {paused ? (
           <button className="btn btn-primary btn-sm" onClick={() => setPaused(false)}>继续答题</button>
         ) : (
@@ -617,6 +798,10 @@ function RoundView({
       <div className="q-card" style={{ marginTop: 12, display: paused ? 'none' : undefined }}>
         <div className="q-head">
           <span className="chip blue">{QUESTION_TYPE_LABELS[q.type]}</span>
+          <button type="button" className={`chip ${favQ ? 'orange' : ''}`} onClick={() => void toggleFavoriteQ()} aria-pressed={favQ} title={favQ ? '取消收藏这道题' : '收藏这道题'}>
+            {favQ ? '★ 已收藏' : '☆ 收藏题目'}
+          </button>
+          {study && <span className="chip green">背题模式</span>}
           {pending && <span className="chip orange"><AlertTriangle size={12} /> 答案待核实</span>}
           {mine && result !== null && (
             <span className={`chip ${result === 'correct' ? 'green' : result === 'wrong' ? 'red' : 'orange'}`}>
@@ -662,21 +847,21 @@ function RoundView({
           <div className="q-options" role={q.type === 'multiple' ? 'group' : 'radiogroup'} aria-label="选项">
             {optionList.map((o) => {
               const isSel = selected.includes(o.key)
-              const isRight = result !== null && correctKeys.includes(o.key)
+              const isRight = (result !== null || study) && correctKeys.includes(o.key)
               const isWrongSel = result === 'wrong' && isSel && !correctKeys.includes(o.key)
-              const cls = ['option', isSel ? 'selected' : '', result !== null && isRight ? 'right' : '', isWrongSel ? 'wrong' : ''].join(' ').trim()
+              const cls = ['option', isSel && !study ? 'selected' : '', isRight ? 'right' : '', isWrongSel ? 'wrong' : ''].join(' ').trim()
               return (
                 <button
                   key={o.key}
                   type="button"
                   className={cls}
                   onClick={() => toggle(o.key)}
-                  disabled={result !== null}
+                  disabled={result !== null || study}
                   aria-pressed={isSel}
                 >
                   <span className="opt-mark">{o.label}</span>
                   <span className="opt-text">{o.text}</span>
-                  {result !== null && isRight && <CheckCircle2 size={19} className="opt-icon right" />}
+                  {isRight && <CheckCircle2 size={19} className="opt-icon right" />}
                   {isWrongSel && <XCircle size={19} className="opt-icon wrong" />}
                 </button>
               )
@@ -695,7 +880,14 @@ function RoundView({
 
         {error && <div className="form-error" style={{ marginTop: 10 }} role="alert">{error}</div>}
 
-        {grading !== null ? (
+        {study ? (
+          <div className="result-box correct" role="status" style={{ borderLeft: '4px solid var(--blue)' }}>
+            <div className="result-title"><BookOpen size={20} /> 背题模式 · 直接看答案</div>
+            <div className="result-line">正确答案：<b>{isTextType ? (q.correctAnswer || '（暂无参考答案）') : q.type === 'judge' ? q.correctAnswer : formatAnswer(q.type, q.correctAnswer, q.options)}</b></div>
+            {q.explanation && <div className="result-exp"><span className="result-exp-label">解析</span>{q.explanation}</div>}
+            <p className="permission-hint" style={{ marginTop: 8 }}>背题模式只浏览、不判分、不计入答题记录。点「下一题」继续看。</p>
+          </div>
+        ) : grading !== null ? (
           <div className="result-box pending" role="status">
             <div className="result-title"><AlertTriangle size={20} /> 对照参考答案，自评这道题</div>
             <div className="result-exp" style={{ whiteSpace: 'pre-wrap' }}>
@@ -717,9 +909,11 @@ function RoundView({
             <p className="permission-hint" style={{ marginTop: 8 }}>自评结果会计入正确率，答错会自动进错题本。</p>
           </div>
         ) : result === null ? (
+          study ? null : (
           <button className="btn btn-primary btn-block" style={{ marginTop: 14 }} onClick={submit} disabled={(isTextType ? !typed.trim() : selected.length === 0) || submitting}>
             {submitting ? '提交中…' : '提交答案'}
           </button>
+          )
         ) : (
           <div className={`result-box ${result === 'correct' ? 'correct' : result === 'wrong' ? 'wrong' : 'pending'}`} role="status">
             <div className="result-title">
@@ -770,6 +964,47 @@ function RoundView({
       </div>
 
       {finished && <RoundSummary round={round} onRestart={onRestart} onExit={onExit} />}
+
+      {sheetOpen && (
+        <div className="overlay" role="dialog" aria-label="答题卡" onClick={() => setSheetOpen(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520, margin: '0 auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <div className="section-title" style={{ margin: 0 }}>答题卡 · 已答 {doneCount}/{total}</div>
+              <button type="button" className="icon-btn" onClick={() => setSheetOpen(false)} aria-label="关闭答题卡">✕</button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
+                <input type="checkbox" checked={sheetOnlyUndone} onChange={(e) => setSheetOnlyUndone(e.target.checked)} /> 只看没做的
+              </label>
+              <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>绿色=对 · 红色=错 · 橙色=待核实 · 灰色=没做</span>
+            </div>
+            <div className="answer-sheet-grid">
+              {(sheetOnlyUndone ? undoneIds : round.questionIds).map((id) => {
+                const i = round.questionIds.indexOf(id)
+                const st = sheetState(id)
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`as-cell ${st} ${i === idx ? 'current' : ''}`}
+                    onClick={() => { jumpTo(i); setSheetOpen(false) }}
+                    title={`第 ${i + 1} 题`}
+                  >{i + 1}</button>
+                )
+              })}
+              {(sheetOnlyUndone ? undoneIds : round.questionIds).length === 0 && (
+                <div className="permission-hint">{sheetOnlyUndone ? '没有没做的题了' : '还没有题目'}</div>
+              )}
+            </div>
+            <div className="sheet-actions" style={{ marginTop: 12 }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSheetOpen(false)}>关闭</button>
+              {sheetOnlyUndone && undoneIds.length > 0 && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => { jumpTo(round.questionIds.indexOf(undoneIds[0])); setSheetOpen(false) }}>跳到第一道没做的</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

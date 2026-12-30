@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { WRONG_MASTERED_STREAK } from './types'
 import type {
-  AnswerEdit, AnswerHistory, AchievementRecord, Course, Exam, ExamResultItem, PlatformAnswerRecord, Question, RewardDay, RewardLedgerEntry, Round, VerificationRecord, WrongQuestion,
+  AnswerEdit, AnswerHistory, AchievementRecord, Course, Exam, ExamResultItem, PlatformAnswerRecord, Question, RewardDay, RewardLedgerEntry, Round, RoundMode, VerificationRecord, WrongQuestion,
 } from './types'
 import type { ChestRecord, DailyChallenge, PetState } from './adventure-types'
 import type { LookupRecord, QuestionEdit, UserFeedback } from './quality-types'
@@ -197,6 +197,26 @@ export async function updateCourse(id: string, patch: { name?: string; descripti
   return updated
 }
 
+/** v1.6.0：课程标星（重点课程）—— 课程中心/选科目页置顶显示 */
+export async function toggleCourseStar(id: string): Promise<Course> {
+  const cur = await db.courses.get(id)
+  if (!cur) throw new NotFoundError('课程不存在')
+  const updated: Course = { ...cur, starred: !cur.starred, updatedAt: Date.now() }
+  await db.courses.put(updated)
+  return updated
+}
+
+/** v1.6.0：按「重点课程」把三门重点课自动标星（只做一次，已有星标不覆盖） */
+export async function seedDefaultStarredCourses(): Promise<number> {
+  const names = ['客户服务管理', '财务管理', '人力资源']
+  let n = 0
+  for (const name of names) {
+    const c = (await db.courses.toArray()).find((x) => x.name === name)
+    if (c && !c.starred) { await db.courses.put({ ...c, starred: true, updatedAt: Date.now() }); n += 1 }
+  }
+  return n
+}
+
 /** 删除课程，并级联删除其题目、错题、答题记录、刷题轮次（单事务，保证不残留孤儿数据） */
 export async function deleteCourse(id: string): Promise<void> {
   const tables = [db.courses, db.questions, db.wrongQuestions, db.answerHistory, db.rounds, db.exams]
@@ -325,7 +345,8 @@ export async function startRound(courseId: string, mode: 'normal' | 'wrong' = 'n
     const answered = new Set((await db.answerHistory.where('courseId').equals(courseId).toArray()).map((a) => a.questionId))
     pool = [...ordered.filter((q) => !answered.has(q.id)), ...ordered.filter((q) => answered.has(q.id))]
   }
-  const picked = pool.slice(0, ROUND_SIZE)
+  // v1.6.0：正常刷题/错题复习 = 这门课的全部题（不再每轮切 50 题）；50 题只留给模拟考试与知识点专项
+  const picked = pool
   const round: Round = {
     id: newId('round'),
     courseId,
@@ -333,6 +354,7 @@ export async function startRound(courseId: string, mode: 'normal' | 'wrong' = 'n
     questionIds: picked.map((q) => q.id),
     status: 'in_progress',
     startedAt: Date.now(),
+    resumable: true,
   }
   await db.rounds.add(round)
   return { round, poolSize: pool.length }
@@ -513,6 +535,30 @@ function normalizeMulti(s: string): string {
 }
 
 /** 完成一轮：把轮次标记为 finished，并返回本轮统计（由真实答题记录计算） */
+/** v1.6.0：取这门课「进行中」的可恢复轮次（按科目顺序刷题 / 错题复习）；没有则 null */
+export async function getResumableRound(courseId: string, mode: RoundMode): Promise<Round | null> {
+  const all = await db.rounds.where('courseId').equals(courseId).toArray()
+  const open = all.filter((r) => r.status === 'in_progress' && r.resumable && r.mode === mode)
+  if (open.length === 0) return null
+  open.sort((a, b) => b.startedAt - a.startedAt)
+  return open[0]
+}
+
+/** v1.6.0：放弃某个进行中的轮次（重新开始前用） */
+export async function abandonRound(roundId: string): Promise<void> {
+  const r = await db.rounds.get(roundId)
+  if (!r) return
+  await db.rounds.put({ ...r, status: 'finished', finishedAt: Date.now() })
+}
+
+/** v1.6.0：轮次里第一道还没作答的题的下标（都答完则 0） */
+export async function firstUnansweredIndex(round: Round): Promise<number> {
+  const hist = await db.answerHistory.where('roundId').equals(round.id).toArray()
+  const done = new Set(hist.map((a) => a.questionId))
+  const i = round.questionIds.findIndex((id) => !done.has(id))
+  return i < 0 ? 0 : i
+}
+
 export async function finishRound(roundId: string): Promise<void> {
   const r = await db.rounds.get(roundId)
   if (!r) return

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { BookOpen, Plus, Pencil, Trash2, Search, X } from 'lucide-react'
-import { db, addCourse, updateCourse, deleteCourse } from '../db'
+import { BookOpen, Plus, Pencil, Trash2, Search, X, Star } from 'lucide-react'
+import { db, addCourse, updateCourse, deleteCourse, toggleCourseStar } from '../db'
 import type { Course } from '../db/types'
 import { useUIState } from '../lib/router'
 
@@ -14,6 +14,7 @@ export function CoursesPage({ onOpen, notify }: Props) {
   const courses = useLiveQuery(() => db.courses.toArray(), [], [])
   const questions = useLiveQuery(() => db.questions.toArray(), [], [])
   const wrongs = useLiveQuery(() => db.wrongQuestions.toArray(), [], [])
+  const history = useLiveQuery(() => db.answerHistory.toArray(), [], [])
 
   const [search, setSearch] = useUIState<string>('courses:search', '')
   const [sort, setSort] = useUIState<'name' | 'created'>('courses:sort', 'name')
@@ -25,6 +26,19 @@ export function CoursesPage({ onOpen, notify }: Props) {
     for (const q of questions ?? []) m.set(q.courseId, (m.get(q.courseId) ?? 0) + 1)
     return m
   }, [questions])
+
+  const pCount = useMemo(() => {
+    const m = new Map<string, { done: Set<string>; correct: number; judged: number }>()
+    const qc = new Map<string, string>()
+    for (const q of questions ?? []) qc.set(q.id, q.courseId)
+    for (const a of history ?? []) {
+      const cid = qc.get(a.questionId); if (!cid) continue
+      const r = m.get(cid) ?? { done: new Set<string>(), correct: 0, judged: 0 }
+      r.done.add(a.questionId); if (!a.pending) { r.judged += 1; if (a.isCorrect) r.correct += 1 }
+      m.set(cid, r)
+    }
+    return m
+  }, [history, questions])
 
   const wCount = useMemo(() => {
     const m = new Map<string, number>()
@@ -39,6 +53,9 @@ export function CoursesPage({ onOpen, notify }: Props) {
     let arr = [...(courses ?? [])]
     if (kw) arr = arr.filter((c) => c.name.toLowerCase().includes(kw) || c.description.toLowerCase().includes(kw))
     arr.sort((a, b) => {
+      // v1.6.0：重点课程（标星）置顶
+      const sa = a.starred ? 0 : 1, sb = b.starred ? 0 : 1
+      if (sa !== sb) return sa - sb
       if (sort === 'name') return a.name.localeCompare(b.name, 'zh-Hans-CN')
       return b.createdAt - a.createdAt
     })
@@ -110,16 +127,27 @@ export function CoursesPage({ onOpen, notify }: Props) {
           {list.map((c) => (
             <div className="course-card" key={c.id}>
               <button className="course-main" onClick={() => onOpen(c.id)} title="查看课程详情">
-                <div className="course-name">{c.name}</div>
+                <div className="course-name">{c.starred ? '★ ' : ''}{c.name}</div>
                 <div className="course-desc">{c.description || '没有描述'}</div>
                 <div className="course-meta">
                   <span className="chip blue">题目 {qCount.get(c.id) ?? 0}</span>
                   <span className={`chip ${(wCount.get(c.id) ?? 0) > 0 ? 'red' : ''}`}>
                     错题 {wCount.get(c.id) ?? 0}
                   </span>
+                  {(() => { const p = pCount.get(c.id); const t = qCount.get(c.id) ?? 0; if (!p || !t) return null; return <span className="chip">已答 {p.done.size}/{t}{p.judged ? ` · 正确率 ${Math.round((p.correct / p.judged) * 100)}%` : ''}</span> })()}
                 </div>
               </button>
               <div className="course-actions">
+                <button
+                  className="icon-btn"
+                  onClick={async () => { const u = await toggleCourseStar(c.id); notify(u.starred ? `「${c.name}」已标为重点课程` : `已取消「${c.name}」的标星`) }}
+                  aria-label={c.starred ? `取消 ${c.name} 重点标星` : `把 ${c.name} 标为重点`}
+                  aria-pressed={!!c.starred}
+                  title={c.starred ? '重点课程（点击取消）' : '标为重点课程'}
+                  style={c.starred ? { color: '#f5a623' } : undefined}
+                >
+                  <Star size={17} fill={c.starred ? 'currentColor' : 'none'} />
+                </button>
                 <button className="icon-btn" onClick={() => setEditing(c)} aria-label={`编辑 ${c.name}`} title="编辑课程">
                   <Pencil size={17} />
                 </button>

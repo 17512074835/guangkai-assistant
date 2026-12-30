@@ -454,6 +454,7 @@ function ExamResult({ examId, onBack }: { examId: string; onBack: () => void }) 
 
       <div className="card summary-card">
         <div className="summary-grid">
+          <div><div className="v" style={{ color: rate >= 60 ? 'var(--green)' : 'var(--red)', fontSize: 34 }}>{rate}<span style={{ fontSize: 16 }}> 分</span></div><div className="l">得分（满分 100 · {rate >= 60 ? '及格' : '不及格'}，60 分及格）</div></div>
           <div><div className="v" style={{ color: 'var(--blue)' }}>{rate}%</div><div className="l">正确率（已判分）</div></div>
           <div><div className="v">{exam.questionIds.length}</div><div className="l">总题数</div></div>
           <div><div className="v" style={{ color: 'var(--green)' }}>{correct}</div><div className="l">答对</div></div>
